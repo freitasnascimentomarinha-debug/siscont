@@ -1,6 +1,6 @@
 
 import { hojeISO } from '../utils/datas';
-import { Invoice, ReceivedDocument, PaymentAllocation, CashFlowExit, CashFlowItem, User, UserRole, InvoiceStatus, OperationType, Client, ServiceDefinition, DocumentType } from '../types';
+import { Invoice, ReceivedDocument, DevolucaoAdiantamento, PaymentAllocation, CashFlowExit, CashFlowItem, User, UserRole, InvoiceStatus, OperationType, Client, ServiceDefinition, DocumentType } from '../types';
 import { supabaseService } from './supabaseService';
 import { exercicio } from './exercicio';
 import { ehAdiantamento, saldoDisponivelDoc } from '../utils/baixas';
@@ -203,7 +203,9 @@ export const db = {
 
   // --- DOCUMENTS ---
   getDocuments: async (): Promise<ReceivedDocument[]> => {
-    const [invoices, allocations, docs] = await lerCrus();
+    const [[invoices, allocations, docs], devolucoes] = await Promise.all([lerCrus(), cachedFetch('raw_devolucoes', () => supabaseService.getDevolucoes())]);
+    const devolvido = new Map<string, number>();
+    devolucoes.forEach(d => { if (d.status === 'DEVOLVIDA') devolvido.set(d.documentId, (devolvido.get(d.documentId) || 0) + d.valor); });
 
     const canceladas = new Set(invoices.filter(i => i.isCanceled).map(i => i.id));
     const existentes = new Set(invoices.map(i => i.id));
@@ -213,7 +215,7 @@ export const db = {
       usado.set(a.documentId, (usado.get(a.documentId) || 0) + a.amount);
     });
     const pontos = avaliarPontos(invoices, docs, allocations).documentos;
-    return docs.map(doc => ({ ...doc, availableValue: saldoDisponivelDoc(doc, usado.get(doc.id) || 0), /* centavos: evita resíduo de ponto flutuante (0,0000000000036 aparecia como saldo R$ 0,00) */ pontos: pontos.get(doc.id) || [] }));
+    return docs.map(doc => ({ ...doc, availableValue: saldoDisponivelDoc(doc, (usado.get(doc.id) || 0) + (devolvido.get(doc.id) || 0)), devolvido: Math.round((devolvido.get(doc.id) || 0) * 100) / 100, /* centavos: evita resíduo de ponto flutuante (0,0000000000036 aparecia como saldo R$ 0,00) */ pontos: pontos.get(doc.id) || [] }));
   },
 
   // --- PONTOS DE ATENÇÃO ---
@@ -227,6 +229,8 @@ export const db = {
     await gravarRegistros(alvo, id, reabrir(atuais, ponto));
   },
 
+  getDevolucoes: async (): Promise<DevolucaoAdiantamento[]> => cachedFetch('raw_devolucoes', () => supabaseService.getDevolucoes()),
+  saveDevolucao: async (d: DevolucaoAdiantamento) => { await supabaseService.saveDevolucao(d); invalidateCache('raw_devolucoes', 'raw_documents'); },
   saveDocument: async (doc: ReceivedDocument) => { await supabaseService.saveDocument(doc); invalidateCache('raw_documents'); },
   deleteDocument: async (id: string) => {
     const allocations = await supabaseService.getAllocations({ completo: true });

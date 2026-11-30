@@ -4,7 +4,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 interface FaturaBase { id: string; invoiceNumber: string; value: number; adjustmentAddition?: number; adjustmentDeduction?: number; isCanceled?: boolean }
 interface BaixaBase { invoiceId: string; documentId: string; amount: number }
-interface DocBase { id: string; documentNumber: string; operation: string; totalValue: number; pendencia?: string | null }
+interface DocBase { id: string; documentNumber: string; operation: string; totalValue: number; pendencia?: string | null; devolvido?: number }
 
 /**
  * Confere, com as baixas que já estão gravadas no banco (leitura nova, não a da tela), se as baixas que
@@ -30,7 +30,7 @@ export function conferirNovasBaixas(args: {
     if (valor > saldo + 0.005) erros.push(`A fatura ${f.invoiceNumber} já tem baixa gravada: o saldo dela agora é R$ ${saldo.toFixed(2).replace('.', ',')} e a baixa pedida é de R$ ${r2(valor).toFixed(2).replace('.', ',')}. Atualize a tela (F5) antes de baixar de novo.`);
   });
   const total = r2([...porFatura.values()].reduce((s, v) => s + v, 0));
-  const disponivel = saldoDisponivelDoc(doc, usadoDoc.get(doc.id) || 0);
+  const disponivel = saldoDisponivelDoc(doc, (usadoDoc.get(doc.id) || 0) + (doc.devolvido || 0));   // devolvido à OM não pode mais ser usado em fatura
   if (total > disponivel + 0.005) erros.push(`A ${doc.documentNumber} só tem R$ ${disponivel.toFixed(2).replace('.', ',')} disponíveis (já foram gravadas outras baixas) e a baixa pedida é de R$ ${total.toFixed(2).replace('.', ',')}. Atualize a tela (F5) antes de baixar de novo.`);
   return erros;
 }

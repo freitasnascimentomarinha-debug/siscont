@@ -198,10 +198,10 @@ export async function montarDados(ctx: ContextoFaturamento, tipo: TipoLote, comp
 
 /** Adiantamentos com saldo (ALTCRED de adiantamento ou sobra de pagamento). */
 export async function adiantamentosDisponiveis(oms: OM[] = []): Promise<DocAdiantDisp[]> {
-  const [docs, baixas, faturas] = await Promise.all([db.getDocuments(), db.getAllocations(), db.getInvoices()]);
+  const [docs, baixas, faturas, devolucoes] = await Promise.all([db.getDocuments(), db.getAllocations(), db.getInvoices(), db.getDevolucoes().catch(() => [])]);
   const omPorId = new Map(oms.map(o => [o.id, o]));
   const porId = new Map(docs.map(d => [d.id, d]));
-  return listaAdiantamentos(docs.filter(d => podeBaixar(d.situacaoSiplad)), baixas, faturas)   // adiantamento ainda não processado no SIPLAD não abate fatura
+  return listaAdiantamentos(docs.filter(d => podeBaixar(d.situacaoSiplad)), baixas, faturas, devolucoes)   // adiantamento ainda não processado no SIPLAD não abate fatura
     .filter(l => l.saldo > 0.005)
     .map(l => { const d = porId.get(l.docId)!; return { id: l.docId, numero: l.numero, saldo: l.saldo, data: l.data, comandoId: d.comandoId ?? null, ug: d.ug ?? null, comandoNome: d.command || null, omComandoId: (d.omId && omPorId.get(d.omId)?.comandoId) || null, cliente: d.client || null }; });
 }

@@ -72,7 +72,7 @@ export const VisaoGeral: React.FC<{ ctx: CtxPainel }> = ({ ctx }) => {
   }, [ctx.contest, c]);
   const totalParado = ctx.parados.reduce((s, p) => s + p.valor, 0);
   const totalAdiant = ctx.adiantamentos.reduce((s, a) => s + a.saldo, 0);
-  const adiantPorCliente = useMemo(() => Object.entries(ctx.adiantamentos.reduce<Record<string, number>>((m, a) => ({ ...m, [a.cliente]: (m[a.cliente] || 0) + a.saldo }), {})).sort((a, b) => b[1] - a[1]), [ctx.adiantamentos]);
+  const adiantPorCliente = useMemo(() => Object.entries(ctx.adiantamentos.reduce<Record<string, { saldo: number; dias: number; pendente: number }>>((m, a) => { const x = m[a.cliente] || { saldo: 0, dias: Infinity, pendente: 0 }; return { ...m, [a.cliente]: { saldo: x.saldo + a.saldo, dias: Math.min(x.dias, a.dias ?? Infinity), pendente: x.pendente + (a.pendente || 0) } }; }, {})).sort((a, b) => b[1].saldo - a[1].saldo), [ctx.adiantamentos]);
   const [todosParados, setTodosParados] = useState(false);
   const [todosAdiant, setTodosAdiant] = useState(false);
   const abrirFaixa = (nome: string) => ctx.abrirLista(`Em aberto: ${nome}`, abertas.filter(f => faixaDaFatura(f, hoje) === nome));
@@ -210,9 +210,9 @@ export const VisaoGeral: React.FC<{ ctx: CtxPainel }> = ({ ctx }) => {
           </tbody></table>
           {ctx.parados.length > 10 && <button type="button" className="mt-2 text-xs font-semibold text-primary-700" onClick={() => setTodosParados(!todosParados)}>{todosParados ? 'Mostrar só os 10 maiores' : `Ver todos os ${ctx.parados.length}`}</button>}
         </Secao>
-        <Secao id="painel-adiantamentos" titulo="Adiantamentos disponíveis por cliente" subtitulo="Crédito recebido ainda não usado em faturas.">
+        <Secao id="painel-adiantamentos" titulo="Adiantamentos disponíveis por cliente" subtitulo="Sobra de adiantamento: crédito recebido ainda não usado em faturas, há quantos dias está parado e se a OM pediu devolução.">
           <table className="min-w-full text-xs"><tbody className="divide-y divide-slate-100">
-            {(todosAdiant ? adiantPorCliente : adiantPorCliente.slice(0, 10)).map(([cl, v]) => <tr key={cl}><td className="px-2 py-1.5 truncate max-w-[260px]" title={cl}>{cl}</td><td className="px-2 text-right tabular-nums font-semibold text-emerald-700">{brl(v)}</td></tr>)}
+            {(todosAdiant ? adiantPorCliente : adiantPorCliente.slice(0, 10)).map(([cl, v]) => <tr key={cl}><td className="px-2 py-1.5 truncate max-w-[260px]" title={cl}>{cl}{v.pendente > 0.005 && <span className="ml-1 text-[10px] px-1 rounded bg-amber-100 text-amber-800" title="A OM solicitou devolução e ela ainda não foi feita">devolução pedida {brl(v.pendente)}</span>}</td><td className={`px-2 text-right tabular-nums ${Number.isFinite(v.dias) && v.dias > 90 ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>{Number.isFinite(v.dias) ? `${v.dias} d` : ''}</td><td className="px-2 text-right tabular-nums font-semibold text-emerald-700">{brl(v.saldo)}</td></tr>)}
             {!adiantPorCliente.length && <tr><td className="px-2 py-4 text-center text-slate-400">Nenhum.</td></tr>}
           </tbody></table>
           {adiantPorCliente.length > 10 && <button type="button" className="mt-2 text-xs font-semibold text-primary-700" onClick={() => setTodosAdiant(!todosAdiant)}>{todosAdiant ? 'Mostrar só os 10 maiores' : `Ver todos os ${adiantPorCliente.length}`}</button>}

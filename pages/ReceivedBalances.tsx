@@ -23,7 +23,7 @@ import { ResumoAdiantamentos } from '../components/recebimentos/ResumoAdiantamen
 import { DadosSiplad, CamposFase2 } from '../components/recebimentos/DadosSiplad';
 import { carregarCadastro, Cadastro } from '../services/recebimentosService';
 import { notify, friendlyError } from '../utils/notify';
-import { ReceivedDocument, Invoice, PaymentAllocation, DocumentType, OperationType, InvoiceStatus, UserRole, OM, CAMPOS_DOC_FASE2, podeEditarDados, veComoAdmin } from '../types';
+import { DevolucaoAdiantamento, ReceivedDocument, Invoice, PaymentAllocation, DocumentType, OperationType, InvoiceStatus, UserRole, OM, CAMPOS_DOC_FASE2, podeEditarDados, veComoAdmin } from '../types';
 import { Button } from '../components/ui/Button';
 import { FINALIDADES, CATEGORIAS } from '../utils/relatorios';
 import { Input, Select, CurrencyInput } from '../components/ui/Input';
@@ -118,9 +118,11 @@ export const ReceivedBalances: React.FC = () => {
 
   // Clients for Autofill
   const [clients, setClients] = useState<any[]>([]);
+  const [devolucoes, setDevolucoes] = useState<DevolucaoAdiantamento[]>([]);
 
   const refresh = async () => {
     let docs, invs, allocs, clist;
+    db.getDevolucoes().then(setDevolucoes).catch(() => setDevolucoes([]));
     setCarregando(true);
     try {
       [docs, invs, allocs, clist] = await Promise.all([
@@ -907,7 +909,7 @@ export const ReceivedBalances: React.FC = () => {
         ))}
       </div>
 
-      {activeTab === OperationType.ADIANTAMENTO && <ResumoAdiantamentos documentos={filteredDocs} baixas={allocations} faturas={invoices} />}
+      {activeTab === OperationType.ADIANTAMENTO && <ResumoAdiantamentos documentos={filteredDocs} baixas={allocations} faturas={invoices} devolucoes={devolucoes} podeEditar={!isReadOnly} usuario={user?.email || user?.name || ''} onAlterado={refresh} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs text-slate-600 flex items-center gap-2">Ordem da lista

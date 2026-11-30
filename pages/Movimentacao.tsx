@@ -18,7 +18,7 @@ const dataHoraBR = (iso: string) => { const d = new Date(iso); return Number.isN
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 const COR_TIPO: Record<string, string> = {
   FATURA_CADASTRADA: 'bg-slate-100 text-slate-700', FATURA_EMITIDA: 'bg-blue-100 text-blue-800', RECEBIMENTO: 'bg-emerald-100 text-emerald-800', ALTCRED: 'bg-teal-100 text-teal-800',
-  ABATIMENTO: 'bg-amber-100 text-amber-800', CONTESTACAO: 'bg-rose-100 text-rose-800', CADASTRO: 'bg-violet-100 text-violet-800',
+  ABATIMENTO: 'bg-amber-100 text-amber-800', DEVOLUCAO: 'bg-orange-100 text-orange-800', CONTESTACAO: 'bg-rose-100 text-rose-800', CADASTRO: 'bg-violet-100 text-violet-800',
 };
 
 /**

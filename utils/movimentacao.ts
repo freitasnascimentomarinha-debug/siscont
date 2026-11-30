@@ -2,7 +2,7 @@
  * Relatório de Movimentação: tudo o que foi lançado no sistema, numa lista só (view vw_movimentacoes).
  * Aqui ficam as regras puras: tipos, períodos rápidos, filtros e os totais dos cards.
  */
-export type TipoMov = 'FATURA_CADASTRADA' | 'FATURA_EMITIDA' | 'RECEBIMENTO' | 'ALTCRED' | 'ABATIMENTO' | 'CONTESTACAO' | 'CADASTRO';
+export type TipoMov = 'FATURA_CADASTRADA' | 'FATURA_EMITIDA' | 'RECEBIMENTO' | 'ALTCRED' | 'ABATIMENTO' | 'DEVOLUCAO' | 'CONTESTACAO' | 'CADASTRO';
 
 export interface Movimento {
   dataHora: string; dataRef: string | null; tipo: TipoMov; natureza: string | null; om: string; comando: string; descricao: string;
@@ -15,6 +15,7 @@ export const TIPOS: { id: TipoMov; rotulo: string; card: string; pagina: string 
   { id: 'RECEBIMENTO', rotulo: 'Recebimentos de faturas', card: 'Recebimentos de faturas', pagina: 'received' },
   { id: 'ALTCRED', rotulo: 'ALTCRED lançadas', card: 'ALTCRED lançadas', pagina: 'received' },
   { id: 'ABATIMENTO', rotulo: 'Abatimentos de adiantamento', card: 'Abatimentos', pagina: 'received' },
+  { id: 'DEVOLUCAO', rotulo: 'Devoluções de adiantamento', card: 'Devoluções', pagina: 'received' },
   { id: 'CONTESTACAO', rotulo: 'Contestações', card: 'Contestações', pagina: 'contestacoes' },
   { id: 'CADASTRO', rotulo: 'Cadastros (OM, comando)', card: 'Cadastros', pagina: 'cadastros' },
 ];

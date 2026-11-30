@@ -21,6 +21,7 @@ import { listarContestacoes } from '../services/fase4Service';
 import { ehAdiantamento } from '../utils/baixas';
 import { criarResolvedor } from '../utils/documentosOM';
 import { hojeISO } from '../utils/datas';
+import { diasParado } from '../utils/devolucaoAdiantamento';
 import { Contestacao } from '../utils/fase4';
 import { InvoiceStatus } from '../types';
 import { notify } from '../utils/notify';
@@ -128,7 +129,7 @@ export const PainelEncarregado: React.FC = () => {
   };
   const parados = useMemo(() => (base ? saldosParados(base, hoje, criterios.diasSaldoParado).filter(x => docNoRecorte(x.doc)).map(x => ({ id: x.doc.id, numero: x.doc.documentNumber, cliente: x.doc.client, valor: x.doc.availableValue, dias: x.dias, ultimo: x.ultimo, omId: resolv?.omDoDocumento(x.doc as any)?.id ?? null })) : []),
     [base, hoje, criterios, exSetores, exComandos, publico, cls, resolv]);
-  const adiantamentos = useMemo(() => (base ? adiantamentosComSaldo(base).filter(l => docNoRecorte({ client: l.cliente, command: l.comando })).map(l => ({ cliente: l.cliente, saldo: l.saldo })) : []),
+  const adiantamentos = useMemo(() => (base ? adiantamentosComSaldo(base).filter(l => docNoRecorte({ client: l.cliente, command: l.comando })).map(l => ({ cliente: l.cliente, saldo: l.saldo, dias: diasParado(l.ultimaMov, hoje), pendente: l.pendente })) : []),
     [base, exSetores, exComandos, publico, cls, resolv]);
 
   // dinheiro que entrou no recorte: ALTCRED/GRU pela data do documento

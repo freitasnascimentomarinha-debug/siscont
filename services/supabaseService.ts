@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import {
     Invoice,
     ReceivedDocument,
+    DevolucaoAdiantamento,
     PaymentAllocation,
     CashFlowExit,
     Client,
@@ -335,6 +336,32 @@ export const supabaseService = {
             const { error } = await supabase.from('received_documents').delete().eq('id', id);
             if (error) throw error;
         }, 'deleteDocument');
+    },
+
+    // --- DEVOLUÇÕES DE ADIANTAMENTO (script 049) ---
+    /** Devoluções de sobra de adiantamento. Sem o script 049 devolve lista vazia (o resto do sistema segue funcionando). */
+    async getDevolucoes(): Promise<DevolucaoAdiantamento[]> {
+        const { data, error } = await selectAll('devolucoes_adiantamento');
+        if (error) {
+            if (error.code === '42P01' || error.code === 'PGRST205' || /devolucoes_adiantamento|schema cache/i.test(error.message || '')) return [];
+            throw error;
+        }
+        return (data || []).map(d => ({
+            id: d.id, documentId: d.document_id, valor: Number(d.valor), solicitadaEm: d.solicitada_em, documento: d.documento ?? null, autorizadaPor: d.autorizada_por ?? null,
+            status: d.status, devolvidaEm: d.devolvida_em ?? null, observacao: d.observacao ?? null, createdBy: d.created_by ?? null,
+        })) as DevolucaoAdiantamento[];
+    },
+    async saveDevolucao(d: DevolucaoAdiantamento) {
+        await withRetry(async () => {
+            const { error } = await supabase.from('devolucoes_adiantamento').upsert({
+                id: d.id, document_id: d.documentId, valor: d.valor, solicitada_em: d.solicitadaEm, documento: d.documento || null, autorizada_por: d.autorizadaPor || null,
+                status: d.status, devolvida_em: d.devolvidaEm || null, observacao: d.observacao || null, created_by: d.createdBy || null,
+            });
+            if (error) {
+                if (/devolucoes_adiantamento|schema cache/i.test(error.message || '')) throw new Error('Falta executar o script supabase/migrations/049_devolucao_adiantamento.sql no Supabase para registrar devoluções.');
+                throw error;
+            }
+        }, 'saveDevolucao');
     },
 
     // --- ALLOCATIONS ---

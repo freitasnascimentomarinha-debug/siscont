@@ -8,6 +8,7 @@ import { OperationType } from '../../types';
 import { faturasCandidatas, gravarBaixaAssistida } from '../../services/recebimentosService';
 import { notify } from '../../utils/notify';
 import { classificarSituacao, motivoBloqueio } from '../../utils/situacaoSiplad';
+import { sugestaoSobra } from '../../utils/devolucaoAdiantamento';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 
@@ -22,7 +23,8 @@ export const BaixaAssistidaModal: React.FC<{
 }> = ({ doc, onClose, invoices, documentos, baixas, oms, onGravado, usuario = '' }) => {
   const [itens, setItens] = useState<ItemProposta[]>([]);
   const [incluirContestadas, setIncluirContestadas] = useState(false);
-  const [enviarSobra, setEnviarSobra] = useState(true);
+  // null = segue a sugestão do sistema (sem mais faturas em aberto da OM → vira adiantamento); quem baixa pode sempre trocar
+  const [sobraEscolhida, setSobraEscolhida] = useState<boolean | null>(null);
   const [motivoFora, setMotivoFora] = useState('');
   const [data, setData] = useState(new Date().toISOString().slice(0, 10));
   const [gravando, setGravando] = useState(false);
@@ -46,10 +48,13 @@ export const BaixaAssistidaModal: React.FC<{
     setItens(p.itens);
   }, [doc, candidatas, citadas, citadasParciais, incluirContestadas]);
 
+  useEffect(() => { setSobraEscolhida(null); }, [doc?.id]);
   const gravandoRef = useRef(false);   // trava na hora (o estado só muda depois): clique duplo não grava duas vezes
   if (!doc) return null;
   const usado = Math.round(itens.reduce((s, i) => s + (i.valor > 0 ? i.valor : 0), 0) * 100) / 100;
   const sobra = Math.round((doc.availableValue - usado) * 100) / 100;
+  const sug = sugestaoSobra(sobra, itens.map(i => ({ saldo: i.saldoFatura - Math.max(0, i.valor) })));
+  const enviarSobra = sobraEscolhida ?? sug.enviarSugerido;
   const erros = validarBaixa(itens, doc.availableValue);
   // a OM indicou faturas? (destinação gravada, números na observação — mesmo mal formatados — ou alguma fatura da própria indicação na lista)
   const temDestinacao = !!doc.destinacao?.length || citadas.length > 0 || citadasParciais.length > 0 || itens.some(i => i.grupo !== 'COMANDO');
@@ -169,7 +174,14 @@ export const BaixaAssistidaModal: React.FC<{
         <div className="flex flex-wrap gap-4 items-center">
           <label className="flex items-center gap-2"><input type="checkbox" checked={incluirContestadas} onChange={e => setIncluirContestadas(e.target.checked)} className="h-4 w-4 accent-primary-600" /> Incluir faturas contestadas</label>
           {ehPagamento && (
-            <label className="flex items-center gap-2"><input type="checkbox" checked={enviarSobra} onChange={e => setEnviarSobra(e.target.checked)} className="h-4 w-4 accent-primary-600" /> Enviar a sobra para adiantamento ("SALDO ENVIADO PARA ADIANTAMENTO")</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={enviarSobra} onChange={e => setSobraEscolhida(e.target.checked)} className="h-4 w-4 accent-primary-600" /> Enviar a sobra para adiantamento ("SALDO ENVIADO PARA ADIANTAMENTO")</label>
+          )}
+          {ehPagamento && sobra > 0.005 && (
+            <p className={`text-xs ${sug.emAberto > 0 ? 'text-amber-800' : 'text-slate-500'}`} data-testid="dica-sobra">
+              {sug.emAberto > 0
+                ? `A OM ainda tem ${sug.emAberto} fatura(s) em aberto (${brl(sug.valorEmAberto)}): o ideal é aplicar a sobra nelas. Marque a caixa só se quiser guardá-la como adiantamento mesmo assim.`
+                : 'A OM não tem mais faturas em aberto: a sobra vai para adiantamento. Você pode desmarcar para deixá-la no documento.'}
+            </p>
           )}
           <label className="flex items-center gap-2">Data da baixa <input type="date" value={data} onChange={e => setData(e.target.value)} className="border border-slate-300 rounded px-2 py-1" /></label>
         </div>

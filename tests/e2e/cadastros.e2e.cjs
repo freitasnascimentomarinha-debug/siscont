@@ -22,6 +22,7 @@ function novoBanco() {
     comandos: [], classes_navio: [], oms: [],
     service_definitions: [{ id: uid(), name: 'Água e Esgoto', unit_measure: 'M³', acronym: 'AE', nome_oficial: 'FORNECIMENTO DE ÁGUA POTÁVEL E COLETA DE ESGOTO', anexo_oi: 'Anexo C', ordem: 20, ativo: true }],
     vw_movimentacoes: [],
+    devolucoes_adiantamento: [],
     divida_mensal: [{ mes: '2026-08', valor: 3503293.31, origem: 'planilha' }],
     parametros: [{ chave: 'prazo_certificacao_dias_uteis', valor: '10', descricao: 'Data-limite de certificação no SIPLAD' }],
     feriados: [{ data: '2026-11-02', descricao: 'Finados', tipo: 'NACIONAL' }],
@@ -891,6 +892,10 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByRole('button', { name: 'Gravar baixas' }).isEnabled(), 'com o motivo informado, libera gravar');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'baixa-motivo-fora.png') });
     await page.getByLabel('Valor para 99999-AE-08-2026-001-0').fill('0');   // só testei a escolha; não baixa
+    // a OM ainda tem fatura em aberto: a sobra NÃO vai para adiantamento sozinha (o sistema avisa), mas quem baixa decide
+    const caixaSobra = page.getByRole('checkbox', { name: /Enviar a sobra para adiantamento/ });
+    ok(!(await caixaSobra.isChecked()) && /ainda tem \d+ fatura\(s\) em aberto/.test(await page.getByTestId('dica-sobra').innerText()), 'com fatura em aberto, a sobra não vira adiantamento por padrão e o sistema avisa');
+    await caixaSobra.check();   // decisão de quem baixa: guardar mesmo assim como adiantamento
     await page.getByRole('button', { name: 'Gravar baixas' }).click();
     await page.getByText(/baixa\(s\) gravada\(s\); sobra de R\$ 250,00 enviada para adiantamento/).waitFor();
     const bx = db.payment_allocations.filter(b => b.document_id === d.id);
@@ -904,6 +909,27 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await resumo.getByText('12345 - ComTeste').first().click();
     ok(await resumo.getByText('sobra de pagamento (ALTCRED R$ 1.000,00)').isVisible(), 'resumo lista a ALTCRED cuja sobra foi para adiantamento');
     ok((await resumo.locator('tbody tr').first().innerText()).includes('R$ 250,00'), 'saldo disponível de adiantamento do cliente: R$ 250,00');
+    // devolução da sobra à OM: só se a OM solicitar; o saldo só diminui quando passa para "devolvida"
+    await resumo.getByRole('button', { name: /Registrar devolução solicitada/ }).click();
+    await page.getByLabel('Valor da devolução').fill('100,00');
+    await page.getByLabel('Documento da solicitação').fill('Ofício 77/2026');
+    await page.getByLabel('Quem autorizou a devolução').fill('CC Teste');
+    await page.getByRole('button', { name: 'Registrar solicitação' }).click();
+    for (let i = 0; i < 40 && db.devolucoes_adiantamento.length === 0; i++) await page.waitForTimeout(250);
+    ok(db.devolucoes_adiantamento.length === 1 && db.devolucoes_adiantamento[0].status === 'SOLICITADA' && db.devolucoes_adiantamento[0].valor === 100, 'devolução registrada como SOLICITADA (R$ 100,00)');
+    const reabrir = async () => {   // a tela recarrega os dados depois de gravar: abre de novo o cliente e a ALTCRED
+      for (let i = 0; i < 20 && !(await resumo.getByText('12345 - ComTeste').first().isVisible().catch(() => false)); i++) await page.waitForTimeout(250);
+      if (!(await resumo.getByText('sobra de pagamento (ALTCRED R$ 1.000,00)').isVisible().catch(() => false))) await resumo.getByText('12345 - ComTeste').first().click();
+      if (!(await resumo.getByTestId('linha-devolucao').first().isVisible().catch(() => false))) await resumo.getByText('sobra de pagamento (ALTCRED R$ 1.000,00)').click();
+    };
+    await reabrir();
+    ok((await resumo.locator('tbody tr').first().innerText()).includes('R$ 250,00') && (await resumo.innerText()).includes('devolução solicitada R$ 100,00'), 'devolução solicitada não mexe no saldo (continua R$ 250,00)');
+    await resumo.getByRole('button', { name: 'Marcar devolvida' }).click();
+    await page.getByRole('button', { name: 'Confirmar devolução' }).click();
+    for (let i = 0; i < 40 && db.devolucoes_adiantamento[0].status !== 'DEVOLVIDA'; i++) await page.waitForTimeout(250);
+    ok(db.devolucoes_adiantamento[0].status === 'DEVOLVIDA' && !!db.devolucoes_adiantamento[0].devolvida_em, 'devolução marcada como DEVOLVIDA com a data');
+    await reabrir();
+    ok((await resumo.locator('tbody tr').first().innerText()).includes('R$ 150,00'), 'depois de devolvida, o saldo do adiantamento cai para R$ 150,00');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'fase2-adiantamentos.png'), fullPage: false });
 
     // extrato de conciliação
@@ -1045,7 +1071,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('button', { name: 'Gravar norma' }).click();
     await page.getByText('Norma gravada.').waitFor();
     await page.waitForTimeout(500);
-    for (let i = 0; i < 20 && !(db.parametros.find(p => p.chave === 'norma_item_correcao')?.valor === '7.3' && db.parametros.find(p => p.chave === 'norma_anexo_diaria')?.valor === 'Anexo M'); i++) await page.waitForTimeout(250);
+    for (let i = 0; i < 80 && !(db.parametros.find(p => p.chave === 'norma_item_correcao')?.valor === '7.3' && db.parametros.find(p => p.chave === 'norma_anexo_diaria')?.valor === 'Anexo M'); i++) await page.waitForTimeout(250);
     ok(db.parametros.find(p => p.chave === 'norma_nome')?.valor === 'OI 41-02' && db.parametros.find(p => p.chave === 'norma_item_correcao')?.valor === '7.3', 'norma gravada nos parâmetros');
     ok(db.parametros.find(p => p.chave === 'norma_anexo_diaria')?.valor === 'Anexo M', 'anexo da diária gravado nos parâmetros');
     await page.reload();

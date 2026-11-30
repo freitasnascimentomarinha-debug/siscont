@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { db } from './db';
 import { cadastroService } from './cadastroService';
-import { CashFlowExit, Comando, Invoice, InvoiceStatus } from '../types';
+import { CashFlowExit, Comando, DevolucaoAdiantamento, Invoice, InvoiceStatus } from '../types';
 import { FaturaAberta, Rubrica } from '../utils/relatorios';
 import { lerFatura } from '../utils/cadastroImport';
 import { ehAdiantamento } from '../utils/baixas';
@@ -30,12 +30,12 @@ export function faturasAbertas(invoices: Invoice[]): FaturaAberta[] {
 }
 
 export async function carregarBase() {
-  const [invoices, docs, baixas, comandos, parametros, oms, setores] = await Promise.all([
-    db.getInvoices(), db.getDocuments(), db.getAllocations(), cadastroService.listComandos().catch(() => [] as Comando[]), cadastroService.listParametros().catch(() => []),
+  const [invoices, docs, baixas, devolucoes, comandos, parametros, oms, setores] = await Promise.all([
+    db.getInvoices(), db.getDocuments(), db.getAllocations(), db.getDevolucoes().catch(() => [] as DevolucaoAdiantamento[]), cadastroService.listComandos().catch(() => [] as Comando[]), cadastroService.listParametros().catch(() => []),
     cadastroService.listOMs().catch(() => []), cadastroService.listSetores().catch(() => []),
   ]);
   const par = Object.fromEntries(parametros.map(p => [p.chave, p.valor]));
-  return { invoices, docs, baixas, comandos, par, oms, setores };
+  return { invoices, docs, baixas, devolucoes, comandos, par, oms, setores };
 }
 
 /**
@@ -74,7 +74,7 @@ export function saldosParados(base: Awaited<ReturnType<typeof carregarBase>>, ho
 }
 
 export const adiantamentosComSaldo = (base: Awaited<ReturnType<typeof carregarBase>>) =>
-  listaAdiantamentos(base.docs, base.baixas, base.invoices).filter(l => l.saldo > 0.005);
+  listaAdiantamentos(base.docs, base.baixas, base.invoices, base.devolucoes).filter(l => l.saldo > 0.005);
 
 /** TC recebida no ano: baixas (pagamento e adiantamento) em faturas de taxa condominial, pela data da baixa. */
 export function tcRecebida(base: Awaited<ReturnType<typeof carregarBase>>, ano: number) {

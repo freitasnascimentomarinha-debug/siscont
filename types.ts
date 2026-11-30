@@ -188,6 +188,12 @@ export interface Invoice {
   adiantamentoUsado?: number; // calculado: linha 02
 }
 
+/** Devolução à OM de sobra de adiantamento: só acontece se a OM solicitar; o saldo só diminui quando passa para DEVOLVIDA. */
+export interface DevolucaoAdiantamento {
+  id: string; documentId: string; valor: number; solicitadaEm: string; documento?: string | null; autorizadaPor?: string | null;
+  status: 'SOLICITADA' | 'DEVOLVIDA' | 'CANCELADA'; devolvidaEm?: string | null; observacao?: string | null; createdBy?: string | null;
+}
+
 export interface ReceivedDocument {
   /** OM do cadastro a que o documento pertence (script 029); documentos antigos são ligados pelo nome. */
   omId?: string | null;
@@ -201,6 +207,8 @@ export interface ReceivedDocument {
   totalValue: number;
   date: string;
   availableValue: number; // Calculated
+  /** soma das devoluções já feitas à OM (status DEVOLVIDA); já descontada do saldo disponível */
+  devolvido?: number;
   informedAdvance: boolean; // Legacy flag, now handled by OperationType
   operation: OperationType;
   observation?: string;
