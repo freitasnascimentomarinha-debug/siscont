@@ -21,6 +21,7 @@ function novoBanco() {
     setores: ['COMOPNAV', 'DGMM', 'EXTRA-MB'].map((s, i) => ({ id: uid(), sigla: s, nome: null, ordem: (i + 1) * 10, ativo: true })),
     comandos: [], classes_navio: [], oms: [],
     service_definitions: [{ id: uid(), name: 'Água e Esgoto', unit_measure: 'M³', acronym: 'AE', nome_oficial: 'FORNECIMENTO DE ÁGUA POTÁVEL E COLETA DE ESGOTO', anexo_oi: 'Anexo C', ordem: 20, ativo: true }],
+    vw_movimentacoes: [],
     divida_mensal: [{ mes: '2026-08', valor: 3503293.31, origem: 'planilha' }],
     parametros: [{ chave: 'prazo_certificacao_dias_uteis', valor: '10', descricao: 'Data-limite de certificação no SIPLAD' }],
     feriados: [{ data: '2026-11-02', descricao: 'Finados', tipo: 'NACIONAL' }],
@@ -164,6 +165,8 @@ function handler(db, log) {
       const cmp = (a, b) => (typeof a === 'number' ? a - Number(b) : String(a ?? '').localeCompare(b));
       if (v.startsWith('gte.')) return cmp(r[k], v.slice(4)) >= 0;
       if (v.startsWith('lte.')) return cmp(r[k], v.slice(4)) <= 0;
+      if (v.startsWith('gt.')) return cmp(r[k], v.slice(3)) > 0;
+      if (v.startsWith('lt.')) return cmp(r[k], v.slice(3)) < 0;
       if (v.startsWith('ilike.')) return String(r[k] ?? '').toLowerCase().includes(v.slice(6).replace(/%/g, '').toLowerCase());
       return true;
     });
@@ -1740,6 +1743,46 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/^painel_encarregado_\d{4}-\d{2}-\d{2}\.xlsx$/.test(xlsPainel.suggestedFilename()), `Excel do painel gerado (${xlsPainel.suggestedFilename()})`);
     const zipX = await (await require('jszip').loadAsync(fs.readFileSync(await xlsPainel.path())));
     ok(Object.keys(zipX.files).filter(n => /^xl\/charts\/chart\d+\.xml$/.test(n)).length === 4, 'Excel do painel traz os 4 gráficos nativos');
+    // ---- Relatório de Movimentação: lista única de lançamentos, com filtros, cards, PDF e Excel ----
+    const agoraMs = Date.now(), M = (dh, tipo, natureza, om, descricao, valor, extra = {}) => ({ data_hora: new Date(dh).toISOString(), data_ref: null, tipo, natureza, om, comando: 'COMOPNAV', descricao, valor, aplicado: null, sobra: null, usuario: null, id_origem: uid(), tabela_origem: 'x', ...extra });
+    db.vw_movimentacoes.push(
+      M(agoraMs - 60000, 'FATURA_CADASTRADA', null, 'Corveta Barroso', '91645-EL-10-2026-032-0 · EL', 226928.16, { usuario: 'ana@mb.br' }),
+      M(agoraMs - 120000, 'RECEBIMENTO', 'Pagamento', 'Corveta Barroso', 'G471.2026.AC.03645 → 91645-EL-10-2026-032-0', 5000),
+      M(agoraMs - 180000, 'ALTCRED', 'Pagamento', 'Comando da Força de Superfície', 'G471.2026.AC.04071 · PAGAMENTO', 1000, { aplicado: 800, sobra: 200, usuario: 'ana@mb.br' }),
+      M(agoraMs - 240000, 'ALTCRED', 'Adiantamento', 'Fragata Liberal', 'G471.2026.AC.04072 · ADIANTAMENTO', 3000, { aplicado: 0, sobra: 3000 }),
+      M(agoraMs - 300000, 'CONTESTACAO', 'Aberta', 'Fragata Liberal', '91614-AE-10-2026-021-0 · OFÍCIO', 27676.96),
+      M(agoraMs - 86400000, 'FATURA_EMITIDA', null, 'Navio X', '91700-AE-10-2026-001-0 · AE', 700),
+      M(agoraMs - 10 * 86400000, 'CADASTRO', 'OM', 'Navio Antigo', 'OM Navio Antigo', null));
+    await page.getByRole('button', { name: 'Movimento de hoje' }).first().click();   // atalho do painel
+    await page.getByRole('heading', { name: 'Relatório de Movimentação' }).waitFor();
+    await page.getByText('5 lançamento(s)').first().waitFor();
+    const cardsTxt = (await page.getByRole('region', { name: 'Resumo por tipo' }).innerText()).toLowerCase();   // o rótulo é maiúsculo por CSS
+    ok(cardsTxt.includes('altcred · adiantamento') && cardsTxt.includes('altcred · pagamento'), 'cards: ALTCRED separadas por natureza (pagamento e adiantamento)');
+    ok(await page.getByRole('button', { name: /ALTCRED · Pagamento: 1 lançamento/ }).getAttribute('aria-label').then(t => t.includes('R$ 1.000,00')), 'card da ALTCRED de pagamento soma R$ 1.000,00');
+    await page.getByRole('button', { name: 'Recebimentos de faturas', exact: true }).first().click();
+    await page.getByText('1 lançamento(s)').first().waitFor();
+    ok(await page.getByRole('row', { name: /G471.2026.AC.03645/ }).isVisible(), 'filtro por tipo mostra só os recebimentos de faturas');
+    await page.getByRole('button', { name: 'Limpar filtros' }).click();
+    await page.getByLabel('Buscar OM, comando ou descrição').fill('liberal');
+    await page.getByText('2 lançamento(s)').first().waitFor();
+    ok(true, 'busca por OM filtra a lista (acentos e caixa ignorados)');
+    await page.getByLabel('Buscar OM, comando ou descrição').fill('');
+    await page.getByLabel('Usuário que lançou').fill('ana@');
+    await page.getByText('2 lançamento(s)').first().waitFor();
+    ok(true, 'filtro por usuário');
+    await page.getByLabel('Usuário que lançou').fill('');
+    await page.getByRole('row', { name: /Faturas cadastradas: 91645-EL-10-2026-032-0/ }).click();
+    ok(await page.getByRole('dialog').getByText('ana@mb.br').isVisible(), 'clicar na linha abre o detalhe com o usuário que lançou');
+    await page.keyboard.press('Escape');
+    const [dlm] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()]);
+    ok(/^movimentacao_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xlsx$/.test(dlm.suggestedFilename()), `Excel da movimentação (${dlm.suggestedFilename()})`);
+    const [dlp] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF', exact: true }).click()]);
+    ok(/\.pdf$/.test(dlp.suggestedFilename()), 'PDF da movimentação');
+    await page.getByRole('button', { name: 'Ontem' }).click();
+    await page.getByText('1 lançamento(s)').first().waitFor();
+    ok(await page.getByText('91700-AE-10-2026-001-0').isVisible(), 'atalho "Ontem" mostra só os lançamentos do dia anterior');
+    await page.getByRole('button', { name: 'Painel do Encarregado' }).first().click();
+    await page.getByRole('heading', { name: 'Painel do Encarregado' }).waitFor();
     await page.getByRole('tab', { name: 'Visão geral' }).click();
     await page.waitForTimeout(1500); // animação dos gráficos
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'fase5-painel.png'), fullPage: true });

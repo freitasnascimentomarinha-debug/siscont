@@ -11,6 +11,7 @@ import { ContestacoesTab } from '../components/painel/ContestacoesTab';
 import { EquipeTab } from '../components/painel/EquipeTab';
 import { EncerramentoTab } from '../components/faturamento/EncerramentoTab';
 import { PlanilhaCongestionamento } from '../components/painel/PlanilhaCongestionamento';
+import { MovimentoHoje } from '../components/painel/MovimentoHoje';
 import { ResumoAberto, ResumoGrupoModal } from '../components/painel/ResumoGrupoModal';
 import { FaturadoDividaPanel } from '../components/painel/FaturadoDivida';
 import { Dimensao } from '../utils/painelAgrupar';
@@ -199,6 +200,7 @@ export const PainelEncarregado: React.FC = () => {
         </div>
       </div>
 
+      {base && <MovimentoHoje hoje={hoje} />}
       {base && <PlanilhaCongestionamento faturas={todas} idx={idxTodas} hoje={hoje} />}
 
       {base && (

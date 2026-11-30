@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard,
+  ClipboardList,
   FileText,
   Wallet,
   ArrowLeftRight,
@@ -63,6 +64,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentPage, onPageCha
     ] },
     { titulo: 'Acompanhamento contábil', itens: [
       { id: 'received', label: 'Créditos recebidos', icon: Wallet, dica: 'ALTCRED recebidas na R.901.16: importar do SIPLAD, baixar faturas, adiantamentos e outros serviços' },
+      { id: 'movimentacao', label: 'Relatório de Movimentação', icon: ClipboardList, dica: 'Tudo o que foi lançado no sistema, com filtros por período, tipo, OM e usuário (PDF e Excel)' },
       { id: 'conciliacao', label: 'Extrato de conciliação', icon: Scale, dica: 'Conferência faturado × recebido por OM' },
       { id: 'cobranca', label: 'Cobrança', icon: Megaphone, dica: 'Faturas em aberto e mensagens de cobrança' },
       { id: 'extramb', label: 'Extra-Marinha', icon: Briefcase, dica: 'Clientes de fora da Marinha: faturas, GRU, extrato por cliente e e-mail de envio' },
