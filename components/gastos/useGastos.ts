@@ -3,7 +3,7 @@ import { listarMedicoes } from '../../services/faturamentoService';
 import { cadastroService } from '../../services/cadastroService';
 import { carregarBase, listarSaidas, tcRecebidaNoPeriodo } from '../../services/relatoriosService';
 import { taxaParaGastos } from '../../services/taxaCondominialService';
-import { MedicaoGasto, OpcoesGastos, RubricaGasto, SaidaGasto, SubgrupoId, mesesDe, montarGastos, utilidadesDaBase } from '../../utils/gastosBNIC';
+import { FaturaUtilidade, MedicaoGasto, OpcoesGastos, RubricaGasto, SaidaGasto, SubgrupoId, mesesDe, montarGastos, utilidadesDaBase } from '../../utils/gastosBNIC';
 
 type Taxa = Awaited<ReturnType<typeof taxaParaGastos>>;
 export const PARAM_GRUPOS = 'gastos_grupos_rubricas';
@@ -47,7 +47,11 @@ export function useGastosBNIC(ano: number, periodo: { de: string; ate: string },
     tcRecebida: base ? tcRecebidaNoPeriodo(base, de, ate) : 0,
   }), [taxa, base, de, ate]);
   const gastos = useMemo(() => montarGastos(rubricas, saidas, periodo, opcoes), [rubricas, saidas, periodo, opcoes]);
-  const utilidades = useMemo(() => utilidadesDaBase(medicoes, taxa?.emissora.omId ?? null, periodo, servicos), [medicoes, taxa, periodo, servicos]);
+  // o que as outras OM consumiram = valor das faturas emitidas a elas (a BNIC continua pela medição própria)
+  const faturasUtil = useMemo<FaturaUtilidade[] | undefined>(() => base ? base.invoices
+    .filter(i => !i.isCanceled && i.serviceAcronym && ['AE', 'EL', 'TL', 'VT', 'RB'].includes(i.serviceAcronym))
+    .map(i => ({ competencia: `${i.yearCompetence}-${String(i.monthCompetence).padStart(2, '0')}`, sigla: i.serviceAcronym!, omId: i.omId || i.client, valor: (Number(i.value) || 0) + (Number(i.adjustmentAddition) || 0) - (Number(i.adjustmentDeduction) || 0) })) : undefined, [base]);
+  const utilidades = useMemo(() => utilidadesDaBase(medicoes, taxa?.emissora.omId ?? null, periodo, servicos, faturasUtil), [medicoes, taxa, periodo, servicos, faturasUtil]);
   const salvarParametro = async (chave: string, valor: Record<string, unknown>, descricao: string) => { await cadastroService.saveParametro({ chave, valor: JSON.stringify(valor), descricao } as any); };
   return { taxa, gastos, utilidades, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida: opcoes.tcRecebida || 0, saidasNoAno: saidas.length, salvarParametro, carregando, erro };
 }

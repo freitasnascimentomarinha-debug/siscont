@@ -91,7 +91,7 @@ export const GastosBNIC: React.FC = () => {
       ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta]]), 'Previsto, empenhado e recebido');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos sem rubrica');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fornecedor', 'Empenhos', 'Valor', 'Rubricas', 'Categorias', 'Nomes juntados'], ...gastos.fornecedores.map(f => [f.nome, f.qtd, f.valor, f.rubricas.join(', '), f.categorias.join('; '), f.variantes.join('; ')])]), 'Fornecedores');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total medido no complexo (R$)', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total no complexo (R$): BNIC + faturas das outras OM', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
     XLSX.writeFile(wb, `gastos_bnic_${ano}_${periodo.de}_${periodo.ate}.xlsx`);
   };
   const exportarPdf = () => {

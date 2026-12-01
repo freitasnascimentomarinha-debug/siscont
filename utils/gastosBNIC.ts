@@ -140,9 +140,24 @@ export function montarGastos(rubricas: RubricaGasto[], saidas: SaidaGasto[], per
 
 // ------------------------------------------------------------------ consumo da própria base
 export interface Utilidade { sigla: string; nome: string; valor: number; quantidade: number; unidade: string; totalComplexo: number; pct: number | null; porMes: Record<string, number>; /** todas as OM medidas no serviço, da que mais consome para a que menos consome */ ranking: { omId: string; valor: number }[]; posicao: number | null }
-/** Consumo medido da OM emissora no período, por serviço, e quanto isso representa do total medido para todas as OM. */
-export function utilidadesDaBase(medicoes: MedicaoGasto[], omId: string | null, periodo: { de: string; ate: string }, servicos: { sigla: string; nome: string; unidade?: string }[]): Utilidade[] {
-  const doPeriodo = medicoes.filter(m => mesDe(m.competencia) >= periodo.de && mesDe(m.competencia) <= periodo.ate);
+/** Fatura emitida a outra OM (valor líquido: valor + acréscimos − deduções), usada como "o que as outras OM consumiram". */
+export interface FaturaUtilidade { competencia: string; sigla: string; omId: string; valor: number }
+/**
+ * Em outubro de 2026 a água e a energia saem numa fatura única de OUT, NOV e DEZ (média dos meses anteriores):
+ * para comparar com um mês só, a fatura de outubro vale 1/3.
+ */
+export const mesesDaFatura = (sigla: string, competencia: string): number => ((sigla === 'AE' || sigla === 'EL') && competencia === '2026-10' ? 3 : 1);
+
+/**
+ * Consumo medido da OM emissora no período, por serviço, e quanto isso representa do total para todas as OM.
+ * Com `faturas`, o que as OUTRAS OM consumiram vem do valor das faturas emitidas a elas (a BNIC continua pela medição própria):
+ * assim a participação não fica inflada nos meses em que só a BNIC tem medição lançada.
+ */
+export function utilidadesDaBase(medicoes: MedicaoGasto[], omId: string | null, periodo: { de: string; ate: string }, servicos: { sigla: string; nome: string; unidade?: string }[], faturas?: FaturaUtilidade[]): Utilidade[] {
+  const todas: MedicaoGasto[] = faturas && omId
+    ? [...medicoes.filter(x => x.omId === omId), ...faturas.filter(f => f.omId !== omId).map(f => ({ competencia: f.competencia, sigla: f.sigla, omId: f.omId, quantidade: null, valor: Math.round((f.valor / mesesDaFatura(f.sigla, f.competencia)) * 100) / 100 }))]
+    : medicoes;
+  const doPeriodo = todas.filter(m => mesDe(m.competencia) >= periodo.de && mesDe(m.competencia) <= periodo.ate);
   const nome = new Map(servicos.map(s => [s.sigla, s]));
   const m = new Map<string, Utilidade>();
   doPeriodo.forEach(x => {

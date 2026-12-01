@@ -2959,6 +2959,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     // taxa condominial recebida: R$ 40.000,00 (fatura TC da AMRJ paga em abril)
     const tcFat = { id: uid(), ug: '41000', sector: 'DGMM', command: 'x', client: amrj.nome, invoice_number: '41000-TC-03-2026-001-0', value: 100000, adjustment_addition: 0, adjustment_deduction: 0, issue_date: '2026-03-10', due_date: '2026-04-10', month_competence: 3, year_competence: 2026, competence: '03/2026', type: 'Taxa Condominial', service_acronym: 'TC', is_canceled: false, siplad_settled: true, contestada: false, pontos_atencao: [], om_id: amrj.id };
     db.invoices.push(tcFat);
+    // água da AMRJ faturada em setembro (R$ 15.000,00): é o que a BNIC compara para a participação no complexo (5.000 ÷ 20.000 = 25%)
+    db.invoices.push({ ...tcFat, id: uid(), invoice_number: '41000-AE-09-2026-001-0', value: 15000, month_competence: 9, competence: '09/2026', type: 'Água e Esgoto', service_acronym: 'AE', siplad_settled: false });
     const tcDoc = { id: uid(), document_number: 'X488.2026.AC.00001', document_type: 'ALTCRED', total_value: 40000, date: '2026-04-05', operation: 'PAGAMENTO', client: 'AMRJ', sector: 'DGMM', command: '41000', exercicio: 2026 };
     db.received_documents.push(tcDoc);
     db.payment_allocations.push({ id: uid(), document_id: tcDoc.id, invoice_id: tcFat.id, amount: 40000, date: '2026-04-05', tipo_baixa: 'PAGAMENTO' });

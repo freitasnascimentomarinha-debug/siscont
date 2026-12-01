@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RubricaGasto, SaidaGasto, montarGastos, subgrupoDaRubrica, utilidadesDaBase } from '../utils/gastosBNIC';
+import { RubricaGasto, SaidaGasto, mesesDaFatura, montarGastos, subgrupoDaRubrica, utilidadesDaBase } from '../utils/gastosBNIC';
 
 const R = (numero: number, descricao: string, vigente: number, tipo: 'TC' | 'OG' = 'TC'): RubricaGasto => ({ numero, descricao, vigente, tipo });
 let n = 0;
@@ -153,5 +153,26 @@ describe('quem mais consome', () => {
     const [u] = utilidadesDaBase(med, 'bnic', { de: '2026-09', ate: '2026-10' }, []);
     expect(u.ranking).toEqual([{ omId: 'a', valor: 600 }, { omId: 'bnic', valor: 300 }, { omId: 'c', valor: 50 }]);
     expect(u.posicao).toBe(2);
+  });
+});
+
+describe('participação da BNIC pelo valor das faturas das outras OM', () => {
+  const med = [{ competencia: '2026-01', sigla: 'AE', omId: 'bnic', quantidade: 100, valor: 400 }, { competencia: '2026-02', sigla: 'AE', omId: 'bnic', quantidade: 100, valor: 600 }];
+  const sv = [{ sigla: 'AE', nome: 'Água e Esgoto', unidade: 'M³' }];
+  it('sem faturas, só a BNIC tem medição e a participação fica em 100%; com faturas, entra o que as outras OM foram cobradas', () => {
+    expect(utilidadesDaBase(med, 'bnic', { de: '2026-01', ate: '2026-02' }, sv)[0].pct).toBe(100);
+    const f = [{ competencia: '2026-01', sigla: 'AE', omId: 'a', valor: 300 }, { competencia: '2026-01', sigla: 'AE', omId: 'b', valor: 300 }, { competencia: '2026-02', sigla: 'AE', omId: 'a', valor: 400 }, { competencia: '2026-01', sigla: 'AE', omId: 'bnic', valor: 999 }];
+    const [u] = utilidadesDaBase(med, 'bnic', { de: '2026-01', ate: '2026-02' }, sv, f);
+    expect(u.valor).toBe(1000);                 // a BNIC continua pela medição própria
+    expect(u.totalComplexo).toBe(2000);         // 1.000 da BNIC + 1.000 faturados às outras OM (a fatura "da BNIC" é ignorada)
+    expect(u.pct).toBe(50);
+    expect(u.posicao).toBe(1);
+  });
+  it('a fatura única de outubro (água e energia, out+nov+dez) vale 1/3 no mês', () => {
+    expect(mesesDaFatura('EL', '2026-10')).toBe(3); expect(mesesDaFatura('AE', '2026-10')).toBe(3);
+    expect(mesesDaFatura('EL', '2026-09')).toBe(1); expect(mesesDaFatura('TL', '2026-10')).toBe(1);
+    const [u] = utilidadesDaBase([{ competencia: '2026-10', sigla: 'AE', omId: 'bnic', quantidade: 1, valor: 100 }], 'bnic', { de: '2026-10', ate: '2026-10' }, sv, [{ competencia: '2026-10', sigla: 'AE', omId: 'a', valor: 900 }]);
+    expect(u.totalComplexo).toBe(400);          // 100 da BNIC + 900/3
+    expect(u.pct).toBe(25);
   });
 });

@@ -48,7 +48,8 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
       ['Total rateado às OM', brl(e.aRatear)], [`Empenhos no período`, String(t.qtdEmpenhos)],
     ],
     tabelas,
-    rodape: 'Previsto = valor vigente das rubricas (depois do desconto geral). Empenhado = notas de empenho do Fluxo de caixa no período, sem canceladas e anuladas; empenho sem rubrica fica à parte e não é somado duas vezes. '
+    rodape: '% do complexo = consumo da BNIC ÷ (consumo da BNIC + valor das faturas emitidas às outras OM no mesmo serviço e período; a fatura única de out/nov/dez vale 1/3 em outubro). '
+      + 'Previsto = valor vigente das rubricas (depois do desconto geral). Empenhado = notas de empenho do Fluxo de caixa no período, sem canceladas e anuladas; empenho sem rubrica fica à parte e não é somado duas vezes. '
       + 'Recebido das OM = taxa condominial recebida no período, dividida entre as rubricas na proporção de cada uma no valor cobrado das OM (rateio proporcional; estimativa por rubrica, total exato). A parte da BNIC no rateio é só controle, não é gasto a mais.',
   };
 }
