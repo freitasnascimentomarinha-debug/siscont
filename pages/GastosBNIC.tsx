@@ -15,7 +15,6 @@ import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, 
 import { notify } from '../utils/notify';
 import { baixarRelatorio } from '../utils/pdfRelatorio';
 import { relatorioGastos } from '../utils/relatoriosPdf';
-import { CABECALHO_CONTAS, contasPagas } from '../utils/quemPagou';
 import { hojeISO } from '../utils/datas';
 
 const COR_SEM = '#94a3b8';
@@ -90,10 +89,6 @@ export const GastosBNIC: React.FC = () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Grupo', 'Rubrica', 'Descrição', `Previsto ${ano}`, `Empenhado ${rotuloPeriodo}`, 'Saldo do previsto', '% executado', 'Recebido das OM (rateio proporcional)', 'Saldo em conta'],
       ...gastos.grupos.flatMap(g => [[g.rotulo, '', '', g.previsto, g.empenhado, g.saldo, g.execucao === null ? '' : g.execucao / 100, g.recebido, g.saldoEmConta], ...g.linhas.map(l => ['', l.numero, l.descricao, l.previsto, l.empenhado, l.saldo, l.execucao === null ? '' : l.execucao / 100, l.recebido, l.saldoEmConta])]),
       ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta]]), 'Previsto, empenhado e recebido');
-    const cp = contasPagas(rubricas, gastos);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([CABECALHO_CONTAS,
-      ...cp.linhas.map(l => [`${l.numero} · ${l.descricao}`, l.previsto, l.cobradoOM, l.parteBNIC, l.empenhado, l.parteBNICEmpenhada, l.devidoOMEmpenhado, l.recebido, l.faltouOM, l.bnicPagou]),
-      ['TOTAL', cp.total.previsto, cp.total.cobradoOM, cp.total.parteBNIC, cp.total.empenhado, cp.total.parteBNICEmpenhada, cp.total.devidoOMEmpenhado, cp.total.recebido, cp.total.faltouOM, cp.total.bnicPagou]]), 'Quem pagou a conta');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos sem rubrica');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fornecedor', 'Empenhos', 'Valor', 'Rubricas', 'Categorias', 'Nomes juntados'], ...gastos.fornecedores.map(f => [f.nome, f.qtd, f.valor, f.rubricas.join(', '), f.categorias.join('; '), f.variantes.join('; ')])]), 'Fornecedores');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total medido no complexo (R$)', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
@@ -101,7 +96,7 @@ export const GastosBNIC: React.FC = () => {
   };
   const exportarPdf = () => {
     try {
-      baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0, contas: contasPagas(rubricas, gastos) }));
+      baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0 }));
     } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
   };
   const juntados = gastos.fornecedores.filter(f => f.variantes.length > 0);
