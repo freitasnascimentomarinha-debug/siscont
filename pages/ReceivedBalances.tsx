@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { AlvoPontos, PontoIcone, PontosModal } from '../components/PontosAtencao';
 import { pendentes } from '../utils/pontosAtencao';
 import { executarUmaVez } from '../utils/travaBaixa';
-import { saldoDisponivelDoc } from '../utils/baixas';
+import { baixasParaVirarPagamento, saldoDisponivelDoc } from '../utils/baixas';
 import { ImportarSipladModal } from '../components/recebimentos/ImportarSipladModal';
 import { FILTRO_SITUACAO, classificarSituacao, motivoBloqueio, passaFiltroSituacao } from '../utils/situacaoSiplad';
 import { BaixaAssistidaModal } from '../components/recebimentos/BaixaAssistidaModal';
@@ -384,8 +384,15 @@ export const ReceivedBalances: React.FC = () => {
       return;
     }
 
+    const anterior = editingId ? documents.find(d => d.id === editingId) : undefined;
     try {
       await db.saveDocument(payload);
+      // a ALTCRED deixou de ser adiantamento: as baixas dela deixam de ser "adiantamento abatido" e viram pagamento
+      if (anterior) {
+        const corrigir = baixasParaVirarPagamento(anterior.operation, payload, allocations.filter(a => a.documentId === payload.id));
+        for (const b of corrigir) await db.saveAllocation({ ...b, tipoBaixa: 'PAGAMENTO' });
+        if (corrigir.length) notify.info(`${corrigir.length} baixa(s) desta ALTCRED passaram de adiantamento para pagamento.`);
+      }
     } catch (err) {
       setSaveError(`Erro ao salvar: ${friendlyError(err)}`);
       return;

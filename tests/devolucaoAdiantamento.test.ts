@@ -54,3 +54,16 @@ describe('Sobras de adiantamento: devolução à OM', () => {
     expect(conferirNovasBaixas({ doc: { ...base, devolvido: 300 }, itens: [{ faturaId: 'f9', valor: 900 }], faturas: f, baixasAtuais: [] })[0]).toContain('R$ 700,00');
   });
 });
+
+import { baixasParaVirarPagamento } from '../utils/baixas';
+describe('ALTCRED que deixa de ser adiantamento', () => {
+  const bs = [{ id: 'a', tipoBaixa: 'ADIANTAMENTO' as const }, { id: 'b', tipoBaixa: 'PAGAMENTO' as const }];
+  it('as baixas de adiantamento viram pagamento', () => {
+    expect(baixasParaVirarPagamento('ADIANTAMENTO', { operation: 'PAGAMENTO' }, bs).map(b => b.id)).toEqual(['a']);
+  });
+  it('não mexe quando continua adiantamento, quando já era pagamento ou quando tem sobra enviada para adiantamento', () => {
+    expect(baixasParaVirarPagamento('ADIANTAMENTO', { operation: 'ADIANTAMENTO' }, bs)).toEqual([]);
+    expect(baixasParaVirarPagamento('PAGAMENTO', { operation: 'PAGAMENTO' }, bs)).toEqual([]);
+    expect(baixasParaVirarPagamento('ADIANTAMENTO', { operation: 'PAGAMENTO', sobraAdiantamento: true }, bs)).toEqual([]);
+  });
+});

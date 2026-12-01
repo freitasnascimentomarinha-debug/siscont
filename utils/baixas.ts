@@ -17,4 +17,14 @@ export const ehAdiantamento = (b: BaixaTipada, doc?: DocOperacao | null): boolea
 export const saldoDisponivelDoc = (d: { operation: string; totalValue: number; pendencia?: string | null }, usado: number): number =>
   d.operation === 'OUTROS' || !!d.pendencia?.trim() ? 0 : Math.round((d.totalValue - usado) * 100) / 100 + 0;   // "+ 0": troca -0 por 0 (evita "R$ -0,00")
 
+/**
+ * Ao mudar o documento de ADIANTAMENTO para outra operação (ex.: a ALTCRED deixou de ser adiantamento e virou pagamento),
+ * as baixas gravadas como "ADIANTAMENTO" deixam de ser uso de adiantamento: viram PAGAMENTO. Sem isso a fatura continua
+ * aparecendo como "adiantamento abatido". Documento de pagamento com "sobra enviada para adiantamento" mantém as baixas como estão.
+ */
+export function baixasParaVirarPagamento<T extends BaixaTipada>(operacaoAnterior: string, doc: DocOperacao, baixasDoDoc: T[]): T[] {
+  if (operacaoAnterior !== 'ADIANTAMENTO' || doc.operation === 'ADIANTAMENTO' || doc.sobraAdiantamento) return [];
+  return baixasDoDoc.filter(b => b.tipoBaixa === 'ADIANTAMENTO');
+}
+
 export const aceitaAdiantamento = (d: DocOperacao) => d.operation === 'ADIANTAMENTO' || !!d.sobraAdiantamento;
