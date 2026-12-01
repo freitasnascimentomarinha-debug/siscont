@@ -162,6 +162,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               </div>
             </div>
           </td>
+          <td></td>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-xs">{n.qtd || '—'}</td>
           <td className={`px-2 py-2 text-right tabular-nums whitespace-nowrap ${n.vencido > 0.005 ? 'text-red-700' : 'text-slate-400'}`}>{vazio(n.vencido)}</td>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{vazio(n.aVencer)}</td>
@@ -184,16 +185,16 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
         {abre && n.nivel === 'cliente' && <>
           {n.faturas!.map(f => (
             <tr key={f.id} className="bg-white text-xs text-slate-500 border-l-4 border-l-slate-200">
-              <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span>{f.contestada && <span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1">contestada</span>}</td>
-              <td></td>
+              <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span>{f.contestada && <span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1">contestada</span>}</td>
+              <td className="px-2 py-1 text-xs text-slate-600 whitespace-nowrap">{f.tipo}</td><td></td>
               <td className={`px-2 py-1 text-right ${f.atraso ? 'text-red-700' : 'text-slate-400'}`} colSpan={2}>{dataBR(f.vencimento)}{f.atraso ? ` · ${f.atraso} dias` : ''}</td>
               <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(f.saldo)}</td>{mostrarContest && <td></td>}{verCreditos && <><td></td><td></td></>}
             </tr>
           ))}
           {mostrarContest && (n.contestadas || []).map(f => (
             <tr key={f.id} className="bg-amber-50/60 text-xs text-slate-500 border-l-4 border-l-amber-300" data-testid="fatura-contestada">
-              <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span><span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1" title="Em contestação: fora da dívida e do a pagar">contestada</span></td>
-              <td></td>
+              <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span><span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1" title="Em contestação: fora da dívida e do a pagar">contestada</span></td>
+              <td className="px-2 py-1 text-xs text-slate-600 whitespace-nowrap">{f.tipo}</td><td></td>
               <td className={`px-2 py-1 text-right ${f.atraso ? 'text-red-700' : 'text-slate-400'}`} colSpan={2}>{dataBR(f.vencimento)}{f.atraso ? ` · ${f.atraso} dias` : ''}</td>
               <td></td><td className="px-2 py-1 text-right tabular-nums whitespace-nowrap text-amber-800">{brl(f.saldo)}</td>{verCreditos && <><td></td><td></td></>}
             </tr>
@@ -201,7 +202,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           {verCreditos && n.creditos!.map(c => (
             <tr key={c.id} className="bg-white text-xs text-green-700 border-l-4 border-l-green-200">
               <td className="py-1 pl-24 pr-2 font-medium"><FileCheck size={12} className="inline mr-1" />ALTCRED/GRU: {c.numero}<span className="ml-2 font-normal text-green-800/80">saldo ainda não lançado em fatura{c.origem ? ` · ${c.origem}` : ''}</span></td>
-              <td></td><td></td><td></td><td></td><td></td>
+              <td></td><td></td><td></td><td></td><td></td><td></td>
               <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(c.valor)}</td><td></td>
             </tr>
           ))}
@@ -327,17 +328,18 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
             <thead className="bg-slate-900 text-white uppercase text-[11px] font-bold">
               <tr>
                 <th className="px-3 py-3 text-left">Setor › Comando › OM</th>
-                <th className="px-2 py-3 text-right">Faturas</th><th className="px-2 py-3 text-right">Vencido</th><th className="px-2 py-3 text-right">A vencer</th>
+                <th className="px-2 py-3 text-left">Tipo</th><th className="px-2 py-3 text-right">Faturas</th><th className="px-2 py-3 text-right">Vencido</th><th className="px-2 py-3 text-right">A vencer</th>
                 <th className="px-2 py-3 text-right">Dívida</th>{mostrarContest && <th className="px-2 py-3 text-right" title="Faturas em contestação: fora da dívida e do a pagar">Contestado</th>}{verCreditos && <><th className="px-2 py-3 text-right">Crédito</th><th className="px-2 py-3 text-right">A pagar</th></>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {mapa.setores.map(s => <Linha key={s.id} n={s} />)}
-              {!mapa.setores.length && <tr><td colSpan={5 + (mostrarContest ? 1 : 0) + (verCreditos ? 2 : 0)} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
+              {!mapa.setores.length && <tr><td colSpan={6 + (mostrarContest ? 1 : 0) + (verCreditos ? 2 : 0)} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
             </tbody>
             <tfoot className="bg-slate-800 text-white font-bold">
               <tr>
                 <td className="px-3 py-3 uppercase">{verCreditos ? 'Total a pagar (líquido)' : 'Total em aberto'}</td>
+                <td></td>
                 <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{t.qtd}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.vencido)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.aVencer)}</td>
                 <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.divida)}</td>{mostrarContest && <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-amber-200">{vazio(t.contestado)}</td>}{verCreditos && <><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.credito)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-lg">{brl(t.liquido)}</td></>}
               </tr>
