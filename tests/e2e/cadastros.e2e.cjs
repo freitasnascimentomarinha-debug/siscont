@@ -1728,10 +1728,11 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('button', { name: 'Limpar filtros' }).click();
     await page.getByText('5 faturas no recorte').waitFor();
     ok((await kpi('Total vencido')).includes('R$ 21.674,37'), 'limpar filtros devolve o recorte completo');
+    const mesAtualBR = `${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`;   // o painel vai até o mês de hoje
     await page.getByLabel('Período inicial').fill('2026-10');
-    ok((await page.getByLabel('Recorte consultado').innerText()).includes('período 10/2026 a 11/2026') && (await kpi('Total faturado')).includes('R$ 0,00'), 'período muda o faturado (nenhuma competência 2026-10/11 nos dados) e fica visível no recorte');
+    ok((await page.getByLabel('Recorte consultado').innerText()).includes(`período 10/2026 a ${mesAtualBR}`) && (await kpi('Total faturado')).includes('R$ 0,00'), 'período muda o faturado (nenhuma competência 2026-10/11 nos dados) e fica visível no recorte');
     await page.getByLabel('Exercício').selectOption('2026');
-    await page.getByText('período 01/2026 a 11/2026').waitFor();
+    await page.getByText(`período 01/2026 a ${mesAtualBR}`).waitFor();
     // aba OM: situação, ranking, tabela e ficha
     await page.getByRole('tab', { name: /^OM/ }).click();
     await page.getByText('Situação geral das OM').waitFor();
