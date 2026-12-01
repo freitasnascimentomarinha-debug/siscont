@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { AlvoPontos, PontoIcone, PontosModal } from '../components/PontosAtencao';
 import { pendentes } from '../utils/pontosAtencao';
 import { executarUmaVez } from '../utils/travaBaixa';
+import { acharOM } from '../utils/clienteCadastro';
 import { baixasParaVirarPagamento, saldoDisponivelDoc } from '../utils/baixas';
 import { ImportarSipladModal } from '../components/recebimentos/ImportarSipladModal';
 import { FILTRO_SITUACAO, classificarSituacao, motivoBloqueio, passaFiltroSituacao } from '../utils/situacaoSiplad';
@@ -350,6 +351,13 @@ export const ReceivedBalances: React.FC = () => {
       }
     }
 
+    // cliente digitado com código/sigla na frente ou atrás ("65730 - Centro X"): liga sozinho à OM do cadastro (se for uma só);
+    // se não existir no cadastro, avisa antes de salvar (o crédito não abate a dívida de nenhuma OM até ser ligado)
+    let ligacao: OM | undefined;
+    if (!docFormData.omId) {
+      ligacao = acharOM(docFormData.client!, docFormData.ug, oms);
+      if (!ligacao && !window.confirm(`O cliente "${docFormData.client}" não está no cadastro de OM.\n\nSe salvar assim, o crédito NÃO abate a dívida de nenhuma OM no Mapa Analítico até você ligar o documento à OM certa.\n\nSalvar mesmo assim? (Cancele para escolher o cliente na lista.)`)) return;
+    }
     const type = (docFormData.documentType as DocumentType) || DocumentType.ALTCRED;
 
     const payload: ReceivedDocument = {
@@ -357,7 +365,7 @@ export const ReceivedBalances: React.FC = () => {
       ug: docFormData.ug || '',
       sector: docFormData.sector || '',
       command: docFormData.command || '',
-      client: docFormData.client!,
+      client: ligacao ? ligacao.nome : docFormData.client!,
       documentNumber: docFormData.documentNumber!,
       documentType: type,
       totalValue: r2(Number(docFormData.totalValue)),
@@ -367,7 +375,7 @@ export const ReceivedBalances: React.FC = () => {
       operation: (docFormData.operation as OperationType) || OperationType.PAGAMENTO,
       observation: docFormData.observation || '',
       // OM e comando escolhidos no cadastro (script 029): o documento deixa de depender só do nome em texto
-      ...(docFormData.omId ? { omId: docFormData.omId } : {}),
+      ...(docFormData.omId ? { omId: docFormData.omId } : ligacao ? { omId: ligacao.id } : {}),
       ...(docFormData.comandoId ? { comandoId: docFormData.comandoId } : {}),
       // campos da Fase 2 (ALTCRED do SIPLAD, destinação, GRU): só os que existem no formulário/registro
       ...Object.fromEntries(CAMPOS_DOC_FASE2.map(([k]) => [k, docFormData[k]]).filter(([, v]) => v !== undefined)),

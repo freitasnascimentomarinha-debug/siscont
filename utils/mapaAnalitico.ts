@@ -9,13 +9,14 @@
  *  - cada nível é a SOMA dos filhos; o total é a soma dos valores a pagar de cada OM.
  */
 import { FAIXAS, faixaDe } from './relatorios';
+import { chaveCliente } from './clienteCadastro';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / 86400000);
 
 export interface FaturaMapa { id: string; omId?: string | null; client: string; sector: string; command: string; numero: string; tipo: string; vencimento: string; saldo: number; contestada?: boolean }
-export interface CreditoMapa { id: string; client: string; sector: string; command: string; numero: string; valor: number; /** de onde veio, quando não é o cliente do próprio documento */ origem?: string }
+export interface CreditoMapa { id: string; omId?: string | null; client: string; sector: string; command: string; numero: string; valor: number; /** de onde veio, quando não é o cliente do próprio documento */ origem?: string }
 export interface OMRef { omId: string; nome: string; setor: string; comando: string }
 export type OrdemMapa = 'liquido' | 'divida' | 'nome';
 export interface Totais { qtd: number; divida: number; vencido: number; aVencer: number; credito: number; liquido: number; sobra: number; /** faturas em contestação: ficam FORA da dívida e do a pagar, em coluna à parte */ contestado: number; qtdContestadas: number }
@@ -62,7 +63,7 @@ interface Acc { chave: string; nome: string; setor: string; comando: string; fat
 
 export function montarMapa(faturas: FaturaMapa[], creditos: CreditoMapa[], oms: OMRef[], o: OpcoesMapa): MapaAnalitico {
   const porId = new Map(oms.map(x => [x.omId, x]));
-  const porNome = new Map(oms.map(x => [norm(x.nome), x]));
+  const porNome = new Map(oms.map(x => [chaveCliente(x.nome), x]));
   const nos = new Map<string, Acc>();
   const no = (chave: string, nome: string, setor: string, comando: string, semCadastro: boolean) => {
     let a = nos.get(chave);
@@ -84,14 +85,14 @@ export function montarMapa(faturas: FaturaMapa[], creditos: CreditoMapa[], oms: 
   };
   faturas.forEach(f => {
     if (f.saldo <= 0.005 || !passaFatura(f)) return;
-    const om = (f.omId && porId.get(f.omId)) || porNome.get(norm(f.client));
-    const a = om ? no(om.omId, om.nome, om.setor, om.comando, false) : no(`n:${norm(f.client)}`, f.client, f.sector, f.command, false);
+    const om = (f.omId && porId.get(f.omId)) || porNome.get(chaveCliente(f.client));
+    const a = om ? no(om.omId, om.nome, om.setor, om.comando, false) : no(`n:${chaveCliente(f.client)}`, f.client, f.sector, f.command, false);
     if (separar && f.contestada) a.contestadas.push(f); else a.faturas.push(f);
   });
   creditos.forEach(c => {
     if (c.valor <= 0.005) return;
-    const om = porNome.get(norm(c.client));
-    const a = om ? no(om.omId, om.nome, om.setor, om.comando, false) : no(`n:${norm(c.client)}`, c.client, c.sector, c.command, true);
+    const om = (c.omId && porId.get(c.omId)) || porNome.get(chaveCliente(c.client));
+    const a = om ? no(om.omId, om.nome, om.setor, om.comando, false) : no(`n:${chaveCliente(c.client)}`, c.client, c.sector, c.command, true);
     a.creditos.push(c);
   });
 
@@ -166,7 +167,7 @@ export function linhasMapa(m: MapaAnalitico): any[][] {
 
 
 // ------------------------------------------------------------------ crédito devolvido por fatura cancelada
-export interface DocMapa { id: string; client: string; sector: string; command: string; numero: string; availableValue: number }
+export interface DocMapa { id: string; omId?: string | null; client: string; sector: string; command: string; numero: string; availableValue: number }
 export interface BaixaMapa { documentId: string; invoiceId: string; amount: number }
 export interface FaturaRef { id: string; invoiceNumber?: string; omId?: string | null; client: string; isCanceled?: boolean }
 
@@ -201,7 +202,7 @@ export function creditosDoMapa(docs: DocMapa[], baixas: BaixaMapa[], faturas: Fa
       out.push({ id: `${d.id}:${chave}`, client: g.nome, sector: d.sector, command: d.command, numero: d.numero, valor: v, origem: `devolvido da fatura cancelada ${g.faturas.join(', ')}` });
       resta = r2(resta - v);
     });
-    if (resta > 0.005) out.push({ id: d.id, client: d.client, sector: d.sector, command: d.command, numero: d.numero, valor: resta });
+    if (resta > 0.005) out.push({ id: d.id, omId: d.omId ?? null, client: d.client, sector: d.sector, command: d.command, numero: d.numero, valor: resta });
   });
   return out;
 }

@@ -52,7 +52,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     .map(i => ({ id: i.id, omId: i.omId ?? null, client: i.client, sector: i.sector, command: i.command, numero: i.invoiceNumber, tipo: i.type, vencimento: i.dueDate, saldo: i.saldoAPagar ?? 0, contestada: i.contestada })), [invoices]);
   const oms = useMemo<OMRef[]>(() => clients.filter(c => c.omId).map(c => ({ omId: c.omId!, nome: c.name, setor: c.sector, comando: c.command })), [clients]);
   const creditos = useMemo(() => creditosDoMapa(
-    docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
+    docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, omId: d.omId ?? null, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
     baixas.map(b => ({ documentId: b.documentId, invoiceId: b.invoiceId, amount: b.amount })),
     invoices.map(i => ({ id: i.id, invoiceNumber: i.invoiceNumber, omId: i.omId ?? null, client: i.client, isCanceled: i.isCanceled })), oms), [docs, baixas, invoices, oms]);
   const mapa = useMemo(() => montarMapa(faturas, creditos, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditos, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, escolhidas, filtroFat, soContest, foco]);

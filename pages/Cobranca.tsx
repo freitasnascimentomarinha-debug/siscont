@@ -200,7 +200,7 @@ export const Cobranca: React.FC = () => {
     });
   }, [base]);
   const creditosMapa = useMemo(() => (base ? creditosDoMapa(
-    base.docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
+    base.docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, omId: d.omId ?? null, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
     base.baixas.map(b => ({ documentId: b.documentId, invoiceId: b.invoiceId, amount: b.amount })),
     base.invoices.map(i => ({ id: i.id, invoiceNumber: i.invoiceNumber, omId: i.omId ?? null, client: i.client, isCanceled: i.isCanceled })), omsMapa) : []), [base, omsMapa]);
   const mapaDasFaturas = (lista: FaturaAberta[]) => montarMapa(

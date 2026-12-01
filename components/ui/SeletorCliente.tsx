@@ -4,6 +4,7 @@ import { cadastroService } from '../../services/cadastroService';
 import { Comando, OM, Setor } from '../../types';
 import { ClienteModal } from '../taxa/ClienteModal';
 import { normalizar } from '../../utils/taxaCondominialImport';
+import { acharOM } from '../../utils/clienteCadastro';
 
 export interface ClienteEscolhido { omId: string; ug: string; client: string; sector: string; command: string; comandoId: string | null }
 
@@ -42,10 +43,8 @@ export const SeletorCliente: React.FC<{
   const idLigado = omId ?? escolhidoId;
   // registro sem a OM gravada (ex.: documento vindo do SIPLAD): se o texto é exatamente o nome (ou nome alternativo) de uma OM do cadastro, já está ligado
   const porNome = useMemo(() => {
-    const t = normalizar(valor || '');
-    if (!t || idLigado) return undefined;
-    const iguais = oms.filter(o => normalizar(o.nome) === t || (o.nomesAlternativos || []).some(a => normalizar(a) === t));
-    return iguais.find(o => o.ativo && ug && o.codigo === ug) || iguais.find(o => o.ativo) || iguais[0];
+    if (!(valor || '').trim() || idLigado) return undefined;
+    return acharOM(valor, ug, oms);   // aceita "65730 - Nome" e "Nome - SIGLA": o código/sigla do SIPLAD não impede a ligação
   }, [oms, valor, ug, idLigado]);
   const ligado = idLigado ? oms.find(o => o.id === idLigado) : porNome;
   const lista = useMemo(() => {
