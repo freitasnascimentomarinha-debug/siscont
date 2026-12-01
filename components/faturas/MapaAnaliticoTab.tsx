@@ -122,7 +122,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   };
   const exportarPdf = () => {
     pdfArvore(mapa, {
-      titulo: `Mapa Analítico de Contas — posição líquida por setor, comando e OM${sufixoPublico(publico)}`,
+      titulo: `Mapa Analítico de Contas${publico === 'EXTRA' ? sufixoPublico(publico) : ''}`,
       linhas: [`Posição em ${dataBR(hoje)}`],
       semCredito: !verCreditos, semContestado: !mostrarContest,
     }).save(`mapa_analitico${arquivoPublico(publico)}_${hoje}.pdf`);

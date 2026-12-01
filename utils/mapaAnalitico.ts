@@ -243,7 +243,7 @@ export function maioresOMs(m: MapaAnalitico, n = 10) {
 export type NivelPdf = 'setor' | 'comando' | 'cliente' | 'fatura' | 'credito';
 export interface LinhaPdf { nivel: NivelPdf; celulas: string[] }
 /** Vencimento e atraso ficam em colunas próprias, separados do nome/número da fatura. */
-export const CAB_PDF_ARVORE = ['Setor › Comando › OM › fatura', 'Vencimento', 'Atraso', 'Faturas', 'Vencido', 'A vencer', 'Dívida', 'Contestado', 'Crédito', 'A pagar'];
+export const CAB_PDF_ARVORE = ['Setor › Comando › OM › fatura', 'Tipo', 'Vencimento', 'Atraso', 'Faturas', 'Vencido', 'A vencer', 'Dívida', 'Contestado', 'Crédito', 'A pagar'];
 
 /**
  * Linhas do PDF exatamente como a árvore do mapa (só o que passou nos filtros): setor, comando, OM e, dentro de
@@ -251,7 +251,7 @@ export const CAB_PDF_ARVORE = ['Setor › Comando › OM › fatura', 'Venciment
  */
 export function linhasArvorePdf(m: MapaAnalitico, moeda: (n: number) => string, data: (iso: string) => string): LinhaPdf[] {
   const v = (n: number) => (n > 0.005 ? moeda(n) : '—');
-  const no = (n: NoMapa): string[] => [n.nome, '', '', n.qtd ? String(n.qtd) : '—', v(n.vencido), v(n.aVencer), v(n.divida), v(n.contestado), v(n.credito),
+  const no = (n: NoMapa): string[] => [n.nome, '', '', '', n.qtd ? String(n.qtd) : '—', v(n.vencido), v(n.aVencer), v(n.divida), v(n.contestado), v(n.credito),
     n.liquido > 0.005 ? moeda(n.liquido) : n.sobra > 0.005 ? `— (sobra ${moeda(n.sobra)})` : '—'];
   const out: LinhaPdf[] = [];
   m.setores.forEach(s => {
@@ -261,12 +261,12 @@ export function linhasArvorePdf(m: MapaAnalitico, moeda: (n: number) => string, 
       c.filhos.forEach(x => {
         out.push({ nivel: 'cliente', celulas: no(x) });
         (x.faturas || []).forEach(f => out.push({ nivel: 'fatura', celulas: [
-          `${f.numero} (${f.tipo})${f.contestada ? ' · contestada' : ''}`, data(f.vencimento), f.atraso ? `${f.atraso} dias` : '—',
+          `${f.numero}${f.contestada ? ' · contestada' : ''}`, f.tipo, data(f.vencimento), f.atraso ? `${f.atraso} dias` : '—',
           '', f.atraso ? moeda(f.saldo) : '', f.atraso ? '' : moeda(f.saldo), moeda(f.saldo), '', '', ''] }));
         // faturas em contestação: dentro da OM, marcadas, só na coluna Contestado (não entram na dívida)
         (x.contestadas || []).forEach(f => out.push({ nivel: 'fatura', celulas: [
-          `${f.numero} (${f.tipo}) · CONTESTADA`, data(f.vencimento), f.atraso ? `${f.atraso} dias` : '—', '', '', '', '', moeda(f.saldo), '', ''] }));
-        (x.creditos || []).forEach(c2 => out.push({ nivel: 'credito', celulas: [`ALTCRED/GRU ${c2.numero}${c2.origem ? ` (${c2.origem})` : ''}`, '', '', '', '', '', '', '', moeda(c2.valor), ''] }));
+          `${f.numero} · CONTESTADA`, f.tipo, data(f.vencimento), f.atraso ? `${f.atraso} dias` : '—', '', '', '', '', moeda(f.saldo), '', ''] }));
+        (x.creditos || []).forEach(c2 => out.push({ nivel: 'credito', celulas: [`ALTCRED/GRU ${c2.numero}${c2.origem ? ` (${c2.origem})` : ''}`, '', '', '', '', '', '', '', '', moeda(c2.valor), ''] }));
       });
     });
   });

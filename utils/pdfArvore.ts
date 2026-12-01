@@ -43,14 +43,14 @@ export function pdfArvore(mapa: MapaAnalitico, o: OpcoesPdfArvore): jsPDF {
   const niveis: NivelPdf[] = linhas.map(l => l.nivel);
   const recuo: Record<NivelPdf, number> = { setor: 2, comando: 6, cliente: 10, fatura: 15, credito: 15 };
   const t = mapa.total;
-  const corta = <T>(c: T[]): T[] => c.filter((_, i) => !(o.semCredito && i >= 8) && !(o.semContestado && i === 7));
+  const corta = <T>(c: T[]): T[] => c.filter((_, i) => !(o.semCredito && i >= 9) && !(o.semContestado && i === 8));
   tabelaPdf(doc, {
     startY: y + 1, head: [corta(CAB_PDF_ARVORE)], body: linhas.map(l => corta(l.celulas)),
-    foot: [corta([o.rotuloTotal || (o.semCredito ? 'TOTAL EM ABERTO' : 'TOTAL A PAGAR (LÍQUIDO)'), '', '', String(t.qtd), vazio(t.vencido), vazio(t.aVencer), vazio(t.divida), vazio(t.contestado), vazio(t.credito), brl(t.liquido)])],
+    foot: [corta([o.rotuloTotal || (o.semCredito ? 'TOTAL EM ABERTO' : 'TOTAL A PAGAR (LÍQUIDO)'), '', '', '', String(t.qtd), vazio(t.vencido), vazio(t.aVencer), vazio(t.divida), vazio(t.contestado), vazio(t.credito), brl(t.liquido)])],
     styles: { fontSize: 8, cellPadding: { top: 1.1, bottom: 1.1, left: 2, right: 2 } }, alternateRowStyles: { fillColor: [255, 255, 255] }, footStyles: { fillColor: TEMA.faixa, textColor: 255, fontStyle: 'bold' },
-    columnStyles: { 0: { cellWidth: 70 }, 1: { halign: 'center', cellWidth: 21 }, 2: { halign: 'right', cellWidth: 16 }, 3: { halign: 'right', cellWidth: 16 }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' } },
+    columnStyles: { 0: { cellWidth: 66 }, 1: { halign: 'center', cellWidth: 27 }, 2: { halign: 'center', cellWidth: 23 }, 3: { halign: 'right', cellWidth: 14 }, 4: { halign: 'right', cellWidth: 12 }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' }, 10: { halign: 'right' } },
     didParseCell: (d: any) => {
-      if (d.section !== 'body') { if (d.column.index === 1) d.cell.styles.halign = 'center'; else if (d.column.index >= 2) d.cell.styles.halign = 'right'; return; }
+      if (d.section !== 'body') { if (d.column.index === 1 || d.column.index === 2) d.cell.styles.halign = 'center'; else if (d.column.index >= 3) d.cell.styles.halign = 'right'; return; }
       const n = niveis[d.row.index];
       if (d.column.index === 0) d.cell.styles.cellPadding = { top: 1, bottom: 1, left: recuo[n], right: 2 };
       if (n === 'setor') { d.cell.styles.fillColor = TEMA.total2; d.cell.styles.fontStyle = 'bold'; }

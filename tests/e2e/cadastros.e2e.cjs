@@ -4202,7 +4202,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/JÉSSICA CAROLINE DA S\. SAMPAIO QUEIROZ/.test(txt) && /Capitão de Corveta \\?\(IM\\?\)/.test(txt) && /Encarregado da Divisão de Contabilidade/.test(txt) && /ASSINADO DIGITALMENTE/.test(txt), 'assinatura do PDF com o nome, o posto/graduação e o cargo do Encarregado');
     ok(/Vencimento/.test(txt) && /Atraso/.test(txt), 'o PDF tem as colunas Vencimento e Atraso');
     const linha = txt.split('\n').find(l => l.includes('40030-TC-08-2026-001-0')) || '';
-    ok(/40030-TC-08-2026-001-0 \(Taxa Condominial\)\s+15\/10\/2026\s+\d+ dias/.test(linha) && !/venc\./.test(txt), `a data de vencimento fica numa coluna, separada do número da fatura (${linha.trim().slice(0, 100)})`);
+    ok(/40030-TC-08-2026-001-0\s+Taxa Condominial\s+15\/10\/2026\s+\d+ dias/.test(linha) && !/venc\./.test(txt), `a data de vencimento fica numa coluna, separada do número da fatura (${linha.trim().slice(0, 100)})`);
   });
 
   await cenario('Painel do Encarregado: extrato do comando (além da OM) e PDF das duas opções', [], async (page, db) => {

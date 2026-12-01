@@ -182,12 +182,13 @@ describe('PDF no formato da árvore, só com o que está filtrado', () => {
   it('setor › comando › OM › faturas e créditos, na ordem da árvore', () => {
     const l = linhasArvorePdf(montarMapa(fs, crs, oms, { hoje, semContestadas: true }), moeda, data);
     expect(l.map(x => x.nivel)).toEqual(['setor', 'comando', 'cliente', 'fatura', 'fatura', 'credito']);
-    expect(l[2].celulas).toEqual(['Diretoria Industrial da Marinha', '', '', '2', 'R$ 1000.00', 'R$ 300.00', 'R$ 1300.00', '—', 'R$ 400.00', 'R$ 900.00']);   // 8ª coluna: Contestado
-    expect(l[3].celulas[0]).toBe('N-1 (TC)');                                      // nome/número da fatura, sem a data
-    expect(l[3].celulas.slice(1, 3)).toEqual(['01/10/2026', '40 dias']);            // vencimento e atraso em colunas próprias
-    expect(l[3].celulas.slice(4, 7)).toEqual(['R$ 1000.00', '', 'R$ 1000.00']);     // vencida: vai na coluna Vencido
-    expect(l[4].celulas.slice(0, 3)).toEqual(['N-2 (TC)', '01/12/2026', '—']);
-    expect(l[4].celulas.slice(4, 7)).toEqual(['', 'R$ 300.00', 'R$ 300.00']);       // a vencer
+    expect(l[2].celulas).toEqual(['Diretoria Industrial da Marinha', '', '', '', '2', 'R$ 1000.00', 'R$ 300.00', 'R$ 1300.00', '—', 'R$ 400.00', 'R$ 900.00']);   // 8ª coluna: Contestado
+    expect(l[3].celulas[0]).toBe('N-1');                                      // só o número da fatura
+    expect(l[3].celulas[1]).toBe('TC');                                         // tipo em coluna própria
+    expect(l[3].celulas.slice(2, 4)).toEqual(['01/10/2026', '40 dias']);            // vencimento e atraso em colunas próprias
+    expect(l[3].celulas.slice(5, 8)).toEqual(['R$ 1000.00', '', 'R$ 1000.00']);     // vencida: vai na coluna Vencido
+    expect(l[4].celulas.slice(0, 4)).toEqual(['N-2', 'TC', '01/12/2026', '—']);
+    expect(l[4].celulas.slice(5, 8)).toEqual(['', 'R$ 300.00', 'R$ 300.00']);       // a vencer
     expect(l[5].celulas[0]).toBe('ALTCRED/GRU AC-1');
   });
   it('só o filtro: com "vencidas" e sem contestadas, não imprime a fatura a vencer nem a contestada', () => {
@@ -198,7 +199,7 @@ describe('PDF no formato da árvore, só com o que está filtrado', () => {
   });
   it('OM só com crédito mostra a sobra na coluna A pagar', () => {
     const l = linhasArvorePdf(montarMapa([], [cr('2', 'Arsenal de Marinha do Rio de Janeiro', 5000)], oms, { hoje }), moeda, data);
-    expect(l.find(x => x.nivel === 'cliente')!.celulas[9]).toBe('— (sobra R$ 5000.00)');
+    expect(l.find(x => x.nivel === 'cliente')!.celulas[10]).toBe('— (sobra R$ 5000.00)');
   });
 });
 
@@ -232,10 +233,10 @@ describe('contestadas no mapa: coluna à parte, fora da dívida', () => {
     expect(l[l.length - 1][CAB_MAPA.indexOf('Contestado (fora da dívida)')]).toBe(65);
     const moeda = (n: number) => `R$ ${n.toFixed(2)}`;
     const pdf = linhasArvorePdf(m(), moeda, d => d);
-    expect(CAB_PDF_ARVORE[7]).toBe('Contestado');
+    expect(CAB_PDF_ARVORE[8]).toBe('Contestado');
     const linhaOM = pdf.find(x => x.nivel === 'cliente' && x.celulas[0] === 'OM A')!;
-    expect(linhaOM.celulas[7]).toBe('R$ 40.00');
+    expect(linhaOM.celulas[8]).toBe('R$ 40.00');
     const contest = pdf.find(x => x.celulas[0].includes('F2'))!;
-    expect(contest.celulas[0]).toContain('CONTESTADA'); expect(contest.celulas[7]).toBe('R$ 40.00'); expect(contest.celulas[6]).toBe('');
+    expect(contest.celulas[0]).toContain('CONTESTADA'); expect(contest.celulas[8]).toBe('R$ 40.00'); expect(contest.celulas[7]).toBe('');
   });
 });
