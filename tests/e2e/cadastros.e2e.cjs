@@ -1217,7 +1217,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/R\$ 1\.300,00/.test(await cartao('Dívida em aberto')), 'dívida em aberto R$ 1.300,00 (saldo real das 2 faturas)');
     ok(/R\$ 1\.000,00/.test(await cartao('Vencido')) && /R\$ 300,00/.test(await cartao('A vencer')), 'vencido R$ 1.000,00 e a vencer R$ 300,00');
     ok(/R\$ 900,00/.test(await cartao('A pagar (líquido)')), 'a pagar R$ 900,00: crédito de R$ 400 abate só a dívida da própria OM');
-    ok(await page.getByTestId('como-ler-mapa').isVisible() && /ainda não foi lançado em nenhuma fatura/.test(await page.getByTestId('como-ler-mapa').innerText()) && /R\$ 400,00/.test(await cartao('Crédito que abate a dívida')), 'mapa explica o que é dívida e crédito (saldo ainda não lançado em fatura) e o cartão chama "Crédito que abate a dívida"');
+    ok(await page.getByTestId('como-ler-mapa').count() === 0 && !(await page.getByText(/abate somente a dívida da própria OM/).count()), 'legenda "crédito abate somente a dívida da própria OM" removida');
+    ok(/R\$ 400,00/.test(await cartao('Crédito que abate a dívida')), 'crédito que abate a dívida R$ 400,00')
     ok(/R\$ 5\.000,00/.test(await cartao('Crédito que sobra')), 'crédito do Arsenal (R$ 5.000,00) sobra e não paga fatura da Diretoria Industrial');
     // escolher as OM à mão (várias)
     await page.getByRole('button', { name: /^Escolher OM/ }).click();
@@ -1238,6 +1239,18 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/R\$ 0,00/.test(await cartao('Crédito que sobra')) && await page.getByText('só OM com dívida').isVisible(), 'cartão "Dívida em aberto" tira a OM que só tem crédito (Arsenal) e liga o filtro');
     await page.locator('button[title]').filter({ hasText: 'Dívida em aberto' }).first().click();
     ok(/R\$ 5\.000,00/.test(await cartao('Crédito que sobra')), 'clicar de novo mostra todas as OM');
+    // filtros independentes: faturas (todas/vencidas/a vencer) × créditos (mostrar/ocultar)
+    await page.getByRole('button', { name: 'Ocultar créditos' }).click();
+    ok(await page.locator('button[title]').filter({ hasText: 'Crédito que sobra' }).count() === 0 && /R\$ 1\.300,00/.test(await cartao('Dívida em aberto')), 'ocultar créditos: cartões de crédito somem e a dívida continua R$ 1.300,00');
+    await page.getByRole('button', { name: 'expandir tudo' }).click();
+    ok(await page.getByText(/ALTCRED\/GRU:/).count() === 0 && await page.getByRole('columnheader', { name: 'Crédito' }).count() === 0 && await page.getByText('Arsenal de Marinha do Rio de Janeiro').count() === 0, 'sem créditos: nenhuma ALTCRED, nenhuma coluna de crédito e a OM que só tem crédito não aparece');
+    await page.getByRole('group', { name: 'Quais faturas mostrar' }).getByRole('button', { name: 'Vencidas' }).click();
+    ok(await page.getByText('40030-TC-08-2026-001-0').isVisible() && await page.getByText('40030-EL-08-2026-001-0').count() === 0, 'só faturas vencidas (e sem crédito)');
+    await page.getByRole('group', { name: 'Quais faturas mostrar' }).getByRole('button', { name: 'A vencer' }).click();
+    ok(await page.getByText('40030-EL-08-2026-001-0').isVisible() && await page.getByText('40030-TC-08-2026-001-0').count() === 0, 'só faturas a vencer');
+    await page.getByRole('group', { name: 'Quais faturas mostrar' }).getByRole('button', { name: 'Todas em aberto' }).click();
+    await page.getByRole('button', { name: 'Mostrar créditos' }).click();
+    ok(/R\$ 5\.000,00/.test(await cartao('Crédito que sobra')), 'mostrar créditos de novo traz os saldos');
     // estrutura: o comando é o do cadastro e o crédito está junto da dívida da mesma OM
     await page.getByRole('button', { name: 'expandir tudo' }).click();
     ok(await page.getByText('40030 - Diretoria Industrial da Marinha').first().isVisible(), 'comando mostrado é o do cadastro (código - nome), não o texto digitado');

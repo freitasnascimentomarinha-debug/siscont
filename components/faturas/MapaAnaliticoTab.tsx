@@ -38,6 +38,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const [filtroFat, setFiltroFat] = useState<string | undefined>(undefined); // 'vencidas' | 'aVencer' | faixa de atraso
   const [soComCredito, setSoComCredito] = useState(false);
   const [soSobra, setSoSobra] = useState(false);
+  const [verCreditos, setVerCreditos] = useState(true);   // false: o mapa mostra só as faturas (sem ALTCRED/GRU, sem colunas de crédito)
   const [foco, setFoco] = useState<{ setor?: string; om?: string }>({});
   const [abertos, setAbertos] = useState<Set<string> | null>(null); // null = só os setores abertos (padrão)
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
@@ -55,14 +56,15 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, omId: d.omId ?? null, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
     baixas.map(b => ({ documentId: b.documentId, invoiceId: b.invoiceId, amount: b.amount })),
     invoices.map(i => ({ id: i.id, invoiceNumber: i.invoiceNumber, omId: i.omId ?? null, client: i.client, isCanceled: i.isCanceled })), oms), [docs, baixas, invoices, oms]);
-  const mapa = useMemo(() => montarMapa(faturas, creditos, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditos, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, escolhidas, filtroFat, soContest, foco]);
+  const creditosVisiveis = useMemo(() => (verCreditos ? creditos : []), [verCreditos, creditos]);
+  const mapa = useMemo(() => montarMapa(faturas, creditosVisiveis, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito: verCreditos && soComCredito, soSobra: verCreditos && soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditosVisiveis, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, verCreditos, escolhidas, filtroFat, soContest, foco]);
   const contestadas = useMemo(() => faturas.filter(f => f.contestada), [faturas]);
   // lista para escolher: todas as OM que têm algo no mapa (com os outros filtros, menos a escolha de OM)
-  const todasOM = useMemo(() => clientesDoMapa(montarMapa(faturas, creditos, oms, { hoje, ordem: 'nome', contestadas: 'separar' })), [faturas, creditos, oms, hoje]);
+  const todasOM = useMemo(() => clientesDoMapa(montarMapa(faturas, creditosVisiveis, oms, { hoje, ordem: 'nome', contestadas: 'separar' })), [faturas, creditosVisiveis, oms, hoje]);
   const qOM = buscaOM.trim().toLowerCase();
   const visiveisOM = todasOM.filter(c => !qOM || `${c.nome} ${c.comando} ${c.setor}`.toLowerCase().includes(qOM));
   const alternarOM = (nome: string) => setEscolhidas(prev => { const n = new Set(prev); n.has(nome) ? n.delete(nome) : n.add(nome); return n; });
-  const limparCartoes = () => { setFiltroFat(undefined); setSoDivida(false); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); };
+  const limparCartoes = () => { setVerCreditos(true); setFiltroFat(undefined); setSoDivida(false); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); };
   const alternarFat = (v: string) => setFiltroFat(x => (x === v ? undefined : v));
   const ROTULO_FAT: Record<string, string> = { vencidas: 'Só faturas vencidas', aVencer: 'Só faturas a vencer', 'A vencer': 'Só faturas a vencer' };
 
@@ -93,7 +95,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   };
 
   const exportarExcel = () => {
-    const ws = XLSX.utils.aoa_to_sheet(linhasMapa(mapa));
+    const ws = XLSX.utils.aoa_to_sheet(linhasMapa(mapa, !verCreditos));
     ws['!cols'] = [14, 44, 50, 9, 16, 16, 16, 20, 18, 18, 18].map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Mapa analítico');
     XLSX.writeFile(wb, `mapa_analitico${arquivoPublico(publico)}_${hoje}.xlsx`);
@@ -106,6 +108,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     if (soComValor) f.push('OM com valor a pagar');
     if (soComCredito) f.push('OM com crédito');
     if (soSobra) f.push('OM com crédito que sobra');
+    f.push(verCreditos ? 'créditos mostrados' : 'sem créditos (só faturas)');
     if (foco.setor) f.push(`setor ${foco.setor}`);
     if (foco.om) f.push(`OM ${foco.om}`);
     if (busca.trim()) f.push(`busca "${busca.trim()}"`);
@@ -116,7 +119,8 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const exportarPdf = () => {
     pdfArvore(mapa, {
       titulo: `Mapa Analítico de Contas — posição líquida por setor, comando e OM${sufixoPublico(publico)}`,
-      linhas: [`Posição em ${dataBR(hoje)} · o crédito abate somente a dívida da própria OM`],
+      linhas: [`Posição em ${dataBR(hoje)}`],
+      semCredito: !verCreditos,
     }).save(`mapa_analitico${arquivoPublico(publico)}_${hoje}.pdf`);
   };
 
@@ -163,11 +167,13 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               ? <button type="button" className="text-amber-700 font-semibold underline decoration-dotted hover:text-amber-900" title={`${n.qtdContestadas} fatura(s) contestada(s): fora da dívida. Clique para ver.`} onClick={e => { e.stopPropagation(); setDetalhe({ titulo: `Faturas contestadas — ${n.nome}`, faturas: contestadasDe(n, setor || '', comando || '') }); }}>{brl(n.contestado)}</button>
               : <span className="text-slate-300">—</span>}
           </td>
+          {verCreditos && <>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-green-700">{vazio(n.credito)}</td>
           <td className={`px-2 py-2 text-right tabular-nums whitespace-nowrap font-bold ${n.liquido > 0.005 ? 'text-red-700' : 'text-slate-400'}`}>
             {n.liquido > 0.005 ? brl(n.liquido) : '—'}
             {n.sobra > 0.005 && <div className="text-[10px] font-normal text-green-700" title="Crédito que ultrapassa a dívida da OM e fica disponível">sobra {brl(n.sobra)}</div>}
           </td>
+          </>}
         </tr>
         {abre && n.nivel === 'setor' && n.filhos.map(f => <Linha key={f.id} n={f} setor={n.nome} />)}
         {abre && n.nivel === 'comando' && n.filhos.map(f => <Linha key={f.id} n={f} setor={setor} comando={n.nome} />)}
@@ -177,7 +183,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span>{f.contestada && <span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1">contestada</span>}</td>
               <td></td>
               <td className={`px-2 py-1 text-right ${f.atraso ? 'text-red-700' : 'text-slate-400'}`} colSpan={2}>{dataBR(f.vencimento)}{f.atraso ? ` · ${f.atraso} dias` : ''}</td>
-              <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(f.saldo)}</td><td></td><td></td><td></td>
+              <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(f.saldo)}</td><td></td>{verCreditos && <><td></td><td></td></>}
             </tr>
           ))}
           {(n.contestadas || []).map(f => (
@@ -185,10 +191,10 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span><span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1" title="Em contestação: fora da dívida e do a pagar">contestada</span></td>
               <td></td>
               <td className={`px-2 py-1 text-right ${f.atraso ? 'text-red-700' : 'text-slate-400'}`} colSpan={2}>{dataBR(f.vencimento)}{f.atraso ? ` · ${f.atraso} dias` : ''}</td>
-              <td></td><td className="px-2 py-1 text-right tabular-nums whitespace-nowrap text-amber-800">{brl(f.saldo)}</td><td></td><td></td>
+              <td></td><td className="px-2 py-1 text-right tabular-nums whitespace-nowrap text-amber-800">{brl(f.saldo)}</td>{verCreditos && <><td></td><td></td></>}
             </tr>
           ))}
-          {n.creditos!.map(c => (
+          {verCreditos && n.creditos!.map(c => (
             <tr key={c.id} className="bg-white text-xs text-green-700 border-l-4 border-l-green-200">
               <td className="py-1 pl-24 pr-2 font-medium"><FileCheck size={12} className="inline mr-1" />ALTCRED/GRU: {c.numero}<span className="ml-2 font-normal text-green-800/80">saldo ainda não lançado em fatura{c.origem ? ` · ${c.origem}` : ''}</span></td>
               <td></td><td></td><td></td><td></td><td></td>
@@ -204,22 +210,17 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     <div className="space-y-4">
       <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg">
         <h3 className="font-bold text-slate-700 flex items-center gap-2"><Network size={20} className="text-primary-600" />Mapa Analítico de Contas em Aberto (posição líquida)</h3>
-        <p className="text-xs text-slate-500 mt-1">Por setor, comando e OM do cadastro. A dívida é o saldo a pagar de cada fatura; o crédito (ALTCRED/GRU com saldo) abate <b>somente a dívida da própria OM</b>. Cada nível é a soma do que está dentro dele. <b>Clique nos cartões</b> para filtrar a árvore (clique de novo para tirar); clique no nome da OM para ver o detalhe dela. O PDF imprime a árvore com os filtros que estiverem ligados.</p>
-      </div>
-
-      <div className="p-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 space-y-1" data-testid="como-ler-mapa">
-        <p><b>Como ler:</b> a <b>dívida</b> é a soma das faturas em aberto, e é o que as OM realmente devem. O <b>crédito</b> é o saldo de uma ALTCRED/GRU que <b>ainda não foi lançado em nenhuma fatura</b> (a "sobra" do documento) e reduz só a dívida da própria OM. <b>A pagar (líquido) = dívida − esse crédito.</b></p>
-        <p>Se esse saldo já pagou alguma fatura, falta lançar a baixa: em <b>Créditos recebidos</b>, abra o documento e use <b>Baixa assistida</b> ou <b>Pagar Faturas</b>; o crédito sai daqui e a fatura sai da dívida.</p>
+        <p className="text-xs text-slate-500 mt-1">Por setor, comando e OM do cadastro. Escolha abaixo <b>quais faturas</b> ver (todas em aberto, vencidas ou a vencer) e se quer ver ou <b>ocultar os créditos</b> (ALTCRED/GRU). Cada nível é a soma do que está dentro dele.</p>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         <Cartao rotulo="Dívida em aberto" valor={brl(t.divida)} dica={`${t.qtd} fatura(s) com saldo a pagar. Clique para deixar na árvore só as OM que têm dívida (as que só têm crédito saem); clique de novo para mostrar todas.`} ativo={soDivida} onClick={() => setSoDivida(v => !v)} />
         <Cartao rotulo="Vencido" valor={brl(t.vencido)} tom={t.vencido > 0 ? 'alerta' : 'normal'} dica="Clique para deixar na árvore só as faturas vencidas" ativo={filtroFat === 'vencidas'} onClick={() => alternarFat('vencidas')} />
         <Cartao rotulo="A vencer" valor={brl(t.aVencer)} dica="Clique para deixar na árvore só as faturas a vencer" ativo={filtroFat === 'aVencer'} onClick={() => alternarFat('aVencer')} />
-        <Cartao rotulo="Crédito que abate a dívida" valor={brl(t.credito - t.sobra)} tom="ok" dica="Saldo de ALTCRED/GRU que ainda NÃO foi lançado em nenhuma fatura e que reduz a dívida da própria OM. Clique para deixar na árvore só as OM que têm crédito" ativo={soComCredito} onClick={() => setSoComCredito(v => !v)} />
-        <Cartao rotulo="Crédito que sobra" valor={brl(t.sobra)} tom="ok" dica="Clique para deixar na árvore só as OM com crédito maior que a dívida" ativo={soSobra} onClick={() => setSoSobra(v => !v)} />
+        {verCreditos && <Cartao rotulo="Crédito que abate a dívida" valor={brl(t.credito - t.sobra)} tom="ok" dica="Saldo de ALTCRED/GRU que ainda NÃO foi lançado em nenhuma fatura e que reduz a dívida da própria OM. Clique para deixar na árvore só as OM que têm crédito" ativo={soComCredito} onClick={() => setSoComCredito(v => !v)} />}
+        {verCreditos && <Cartao rotulo="Crédito que sobra" valor={brl(t.sobra)} tom="ok" dica="Clique para deixar na árvore só as OM com crédito maior que a dívida" ativo={soSobra} onClick={() => setSoSobra(v => !v)} />}
         <Cartao rotulo="Em contestação" valor={brl(t.contestado)} tom={t.contestado > 0 ? 'alerta' : 'normal'} dica={`${t.qtdContestadas} fatura(s) contestada(s): ficam FORA da dívida e do a pagar, na coluna Contestado. Clique para deixar na árvore só as OM que têm fatura contestada.`} ativo={soContest} onClick={() => setSoContest(v => !v)} />
-        <Cartao rotulo="A pagar (líquido)" valor={brl(t.liquido)} tom="destaque" dica="Dívida menos o crédito de cada OM. Clique para deixar na árvore só as OM com valor a pagar" ativo={soComValor} onClick={() => setSoComValor(v => !v)} />
+        {verCreditos && <Cartao rotulo="A pagar (líquido)" valor={brl(t.liquido)} tom="destaque" dica="Dívida menos o crédito de cada OM. Clique para deixar na árvore só as OM com valor a pagar" ativo={soComValor} onClick={() => setSoComValor(v => !v)} />}
       </div>
 
       {/* Filtros do mapa: o que entra na árvore. (Os cartões acima também filtram; a ordem e o expandir/recolher ficam junto da árvore.) */}
@@ -232,11 +233,21 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           <fieldset><legend className="text-[10px] uppercase font-semibold text-slate-400 mb-0.5">Quem</legend>
             <button type="button" onClick={() => setPainelOM(v => !v)} aria-expanded={painelOM} className={`px-3 py-1.5 text-sm rounded-md border pb-1.5 ${escolhidas.size ? 'bg-primary-50 border-primary-400 text-primary-800 font-semibold' : 'bg-white border-slate-300 text-slate-700'}`}>
           Escolher OM{escolhidas.size ? ` (${escolhidas.size})` : ''}</button></fieldset>
-          <fieldset><legend className="text-[10px] uppercase font-semibold text-slate-400 mb-0.5">Situação</legend>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-              
-              <span className="text-xs text-slate-500 max-w-md">Vencidas, a vencer, crédito, a pagar e <b>em contestação</b>: use os <b>cartões</b> acima. As contestadas ficam <b>fora da dívida</b>, na coluna Contestado.</span>
+          <fieldset data-testid="filtro-faturas"><legend className="text-[10px] uppercase font-semibold text-slate-400 mb-0.5">Faturas</legend>
+            <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-sm" role="group" aria-label="Quais faturas mostrar">
+              {([[undefined, 'Todas em aberto'], ['vencidas', 'Vencidas'], ['aVencer', 'A vencer']] as [string | undefined, string][]).map(([v, r]) => (
+                <button key={r} type="button" aria-pressed={filtroFat === v} onClick={() => setFiltroFat(v)}
+                  className={`px-3 py-1.5 border-r last:border-r-0 border-slate-300 ${filtroFat === v ? 'bg-primary-600 text-white font-semibold' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>{r}</button>
+              ))}
             </div></fieldset>
+          <fieldset data-testid="filtro-creditos"><legend className="text-[10px] uppercase font-semibold text-slate-400 mb-0.5">Créditos (ALTCRED/GRU)</legend>
+            <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-sm" role="group" aria-label="Mostrar ou ocultar créditos">
+              {([[true, 'Mostrar créditos'], [false, 'Ocultar créditos']] as [boolean, string][]).map(([v, r]) => (
+                <button key={r} type="button" aria-pressed={verCreditos === v} onClick={() => { setVerCreditos(v); if (!v) { setSoComCredito(false); setSoSobra(false); } }}
+                  className={`px-3 py-1.5 border-r last:border-r-0 border-slate-300 ${verCreditos === v ? 'bg-primary-600 text-white font-semibold' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>{r}</button>
+              ))}
+            </div></fieldset>
+          <span className="text-xs text-slate-500 max-w-xs pb-1">As contestadas ficam <b>fora da dívida</b>, na coluna Contestado.</span>
         </div>
         {!(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest) && <p className="text-xs text-slate-500">Nenhum filtro ligado: todas as OM com dívida ou crédito.</p>}
       </div>
@@ -265,11 +276,12 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           </div>
         </section>
       )}
-      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest) && (
+      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest || !verCreditos) && (
         <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Filtros do mapa">
           <span className="text-slate-500">Mostrando só:</span>
           {escolhidas.size > 0 && <button type="button" onClick={() => setEscolhidas(new Set())} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Mostrar todas as OM de novo">{escolhidas.size} OM escolhida(s) <X size={11} /></button>}
           {filtroFat && <button type="button" onClick={() => setFiltroFat(undefined)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">{ROTULO_FAT[filtroFat] || `Faturas com ${filtroFat} de atraso`}<X size={12} /></button>}
+          {!verCreditos && <button type="button" onClick={() => setVerCreditos(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Mostrar os créditos de novo">sem créditos <X size={12} /></button>}
           {soDivida && <button type="button" onClick={() => setSoDivida(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">só OM com dívida <X size={12} /></button>}
           {soComValor && <button type="button" onClick={() => setSoComValor(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com valor a pagar <X size={12} /></button>}
           {soComCredito && <button type="button" onClick={() => setSoComCredito(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com crédito <X size={12} /></button>}
@@ -305,18 +317,18 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <tr>
                 <th className="px-3 py-3 text-left">Setor › Comando › OM</th>
                 <th className="px-2 py-3 text-right">Faturas</th><th className="px-2 py-3 text-right">Vencido</th><th className="px-2 py-3 text-right">A vencer</th>
-                <th className="px-2 py-3 text-right">Dívida</th><th className="px-2 py-3 text-right" title="Faturas em contestação: fora da dívida e do a pagar">Contestado</th><th className="px-2 py-3 text-right">Crédito</th><th className="px-2 py-3 text-right">A pagar</th>
+                <th className="px-2 py-3 text-right">Dívida</th><th className="px-2 py-3 text-right" title="Faturas em contestação: fora da dívida e do a pagar">Contestado</th>{verCreditos && <><th className="px-2 py-3 text-right">Crédito</th><th className="px-2 py-3 text-right">A pagar</th></>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {mapa.setores.map(s => <Linha key={s.id} n={s} />)}
-              {!mapa.setores.length && <tr><td colSpan={8} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
+              {!mapa.setores.length && <tr><td colSpan={verCreditos ? 8 : 6} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
             </tbody>
             <tfoot className="bg-slate-800 text-white font-bold">
               <tr>
-                <td className="px-3 py-3 uppercase">Total a pagar (líquido)</td>
+                <td className="px-3 py-3 uppercase">{verCreditos ? 'Total a pagar (líquido)' : 'Total em aberto'}</td>
                 <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{t.qtd}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.vencido)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.aVencer)}</td>
-                <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.divida)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-amber-200">{vazio(t.contestado)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.credito)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-lg">{brl(t.liquido)}</td>
+                <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.divida)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-amber-200">{vazio(t.contestado)}</td>{verCreditos && <><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.credito)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-lg">{brl(t.liquido)}</td></>}
               </tr>
             </tfoot>
           </table>

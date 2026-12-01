@@ -19,6 +19,8 @@ export interface OpcoesPdfArvore {
   nota?: string;
   /** nome do comando/OM/setor: vai em destaque, centralizado, ACIMA do título (só na cobrança) */
   subtitulo?: string;
+  /** créditos ocultos: tira as colunas Crédito e A pagar (a árvore fica só com as faturas) */
+  semCredito?: boolean;
 }
 
 function notaFinal(doc: jsPDF, nota: string | undefined, larg: number): number {
@@ -39,9 +41,10 @@ export function pdfArvore(mapa: MapaAnalitico, o: OpcoesPdfArvore): jsPDF {
   const niveis: NivelPdf[] = linhas.map(l => l.nivel);
   const recuo: Record<NivelPdf, number> = { setor: 2, comando: 6, cliente: 10, fatura: 15, credito: 15 };
   const t = mapa.total;
+  const corta = <T>(c: T[]): T[] => (o.semCredito ? c.slice(0, 8) : c);
   tabelaPdf(doc, {
-    startY: y + 1, head: [CAB_PDF_ARVORE], body: linhas.map(l => l.celulas),
-    foot: [[o.rotuloTotal || 'TOTAL A PAGAR (LÍQUIDO)', '', '', String(t.qtd), vazio(t.vencido), vazio(t.aVencer), vazio(t.divida), vazio(t.contestado), vazio(t.credito), brl(t.liquido)]],
+    startY: y + 1, head: [corta(CAB_PDF_ARVORE)], body: linhas.map(l => corta(l.celulas)),
+    foot: [corta([o.rotuloTotal || (o.semCredito ? 'TOTAL EM ABERTO' : 'TOTAL A PAGAR (LÍQUIDO)'), '', '', String(t.qtd), vazio(t.vencido), vazio(t.aVencer), vazio(t.divida), vazio(t.contestado), vazio(t.credito), brl(t.liquido)])],
     styles: { fontSize: 8, cellPadding: { top: 1.1, bottom: 1.1, left: 2, right: 2 } }, alternateRowStyles: { fillColor: [255, 255, 255] }, footStyles: { fillColor: TEMA.faixa, textColor: 255, fontStyle: 'bold' },
     columnStyles: { 0: { cellWidth: 70 }, 1: { halign: 'center', cellWidth: 21 }, 2: { halign: 'right', cellWidth: 16 }, 3: { halign: 'right', cellWidth: 16 }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' } },
     didParseCell: (d: any) => {
