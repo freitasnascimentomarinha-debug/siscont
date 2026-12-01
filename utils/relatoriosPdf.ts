@@ -1,6 +1,7 @@
 /** Monta (sem desenhar) o conteúdo dos PDFs de Gastos da BNIC e da Taxa condominial. Funções puras, testáveis. */
 import { RelatorioPdf } from './pdfRelatorio';
 import { ResultadoGastos, Utilidade } from './gastosBNIC';
+import { ContasPagas } from './quemPagou';
 
 const brl = (n: number) => `${n < 0 ? '-' : ''}R$ ${Math.abs(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const br = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
@@ -10,6 +11,8 @@ const mes = (ym: string) => `${ym.slice(5)}/${ym.slice(0, 4)}`;
 export interface EntradaGastosPdf {
   ano: number; periodo: { de: string; ate: string }; hoje: string; statusProposta?: string; gastos: ResultadoGastos; utilidades: Utilidade[];
   tcRecebida: number; quota: { anual: number; mensal: number; percentual: number } | null; aRatear: number; nomeOM?: (id: string) => string; omEmissoraId?: string | null;
+  /** quem pagou a conta de cada rubrica (previsto × empenhado × recebido das OM × recurso próprio da BNIC) */
+  contas?: ContasPagas;
 }
 export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
   const g = e.gastos, t = g.totais;
@@ -27,6 +30,15 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
     body: corpo, destaque, direita: [1, 2, 3, 4, 5], larguras: [70, 28, 28, 14, 28, 28],
     total: ['Total das rubricas', brl(t.previsto), brl(t.empenhadoRubricas), pct(t.execucao), brl(t.recebido), brl(t.saldoEmConta)],
   }];
+  if (e.contas && e.contas.linhas.length) {
+    const c = e.contas;
+    tabelas.push({
+      titulo: 'Quem pagou a conta, por rubrica (taxa condominial)', head: ['Rubrica', 'Previsto', 'Parte da BNIC', 'Empenhado', 'Recebido das OM', 'Faltou das OM', 'BNIC pagou'],
+      body: c.linhas.map(l => [`${l.numero} · ${l.descricao}`, brl(l.previsto), brl(l.parteBNIC), l.empenhado ? brl(l.empenhado) : '-', l.recebido ? brl(l.recebido) : '-', l.faltouOM ? brl(l.faltouOM) : '-', l.bnicPagou ? brl(l.bnicPagou) : '-']),
+      direita: [1, 2, 3, 4, 5, 6], larguras: [58, 24, 24, 24, 24, 22, 24],
+      total: ['Total', brl(c.total.previsto), brl(c.total.parteBNIC), brl(c.total.empenhado), brl(c.total.recebido), brl(c.total.faltouOM), brl(c.total.bnicPagou)],
+    });
+  }
   if (g.semRubrica.length) tabelas.push({ titulo: 'Empenhos sem rubrica', head: ['Categoria', 'Empenhos', 'Valor empenhado'], body: g.semRubrica.map(x => [x.rotulo, x.qtd, brl(x.empenhado)]), direita: [1, 2], total: ['Total', g.semRubrica.reduce((s, x) => s + x.qtd, 0), brl(t.empenhadoSemRubrica)] });
   if (e.utilidades.length) tabelas.push({
     titulo: `Consumo da própria base (${rotulo})`, head: ['Serviço', 'Quantidade', 'Valor', '% do complexo', 'Posição'],
@@ -48,7 +60,8 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
       ['Total rateado às OM', brl(e.aRatear)], [`Empenhos no período`, String(t.qtdEmpenhos)],
     ],
     tabelas,
-    rodape: 'Previsto = valor vigente das rubricas (depois do desconto geral). Empenhado = notas de empenho do Fluxo de caixa no período, sem canceladas e anuladas; empenho sem rubrica fica à parte e não é somado duas vezes. '
+    rodape: 'Quem pagou a conta: Parte da BNIC = previsto − cobrado das OM; Faltou das OM = o que as OM deviam cobrir do empenhado (na proporção da rubrica) e não pagaram; BNIC pagou = empenhado − recebido das OM (parte da BNIC + o que faltou das OM). '
+      + 'Previsto = valor vigente das rubricas (depois do desconto geral). Empenhado = notas de empenho do Fluxo de caixa no período, sem canceladas e anuladas; empenho sem rubrica fica à parte e não é somado duas vezes. '
       + 'Recebido das OM = taxa condominial recebida no período, dividida entre as rubricas na proporção de cada uma no valor cobrado das OM (rateio proporcional; estimativa por rubrica, total exato). A parte da BNIC no rateio é só controle, não é gasto a mais.',
   };
 }

@@ -21,7 +21,7 @@ export const TIPOS: { id: TipoMov; rotulo: string; card: string; pagina: string 
 ];
 export const rotuloTipo = (t: TipoMov) => TIPOS.find(x => x.id === t)?.rotulo ?? t;
 export const paginaDoTipo = (t: TipoMov) => TIPOS.find(x => x.id === t)?.pagina ?? 'dashboard';
-export const NATUREZAS_ALTCRED = ['Pagamento', 'Pagamento + sobra', 'Adiantamento', 'Outros'] as const;
+export const NATUREZAS_ALTCRED = ['Pagamento', 'Pagamento + sobra', 'Adiantamento', 'Outros', 'Saída (repasse)'] as const;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const somaDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);

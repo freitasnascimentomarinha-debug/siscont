@@ -133,7 +133,7 @@ export const PainelEncarregado: React.FC = () => {
     [base, exSetores, exComandos, publico, cls, resolv]);
 
   // dinheiro que entrou no recorte: ALTCRED/GRU pela data do documento
-  const recebimentos = useMemo<Recebimento[]>(() => (base ? base.docs.filter(d => d.date && d.totalValue > 0 && docNoRecorte(d)).map(d => ({ id: d.id, valor: d.totalValue, data: d.date, omId: resolv?.omDoDocumento(d as any)?.id ?? null })) : []),
+  const recebimentos = useMemo<Recebimento[]>(() => (base ? base.docs.filter(d => d.date && d.totalValue > 0 && d.operation !== 'SAIDA' && docNoRecorte(d)).map(d => ({ id: d.id, valor: d.totalValue, data: d.date, omId: resolv?.omDoDocumento(d as any)?.id ?? null })) : []),
     [base, exSetores, exComandos, publico, cls, resolv]);
 
   const linhas = useMemo(() => {

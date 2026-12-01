@@ -3326,6 +3326,33 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(true, 'o Fluxo de caixa também abre a importação de ALTCRED (mesma janela e mesmos dados)');
   });
 
+  await cenario('ALTCRED de saída (repasse a outra UG): não paga fatura, sai do saldo e aparece como saída no Fluxo de caixa', [], async (page, db) => {
+    await page.getByRole('button', { name: 'Créditos recebidos', exact: true }).first().click();
+    await page.getByRole('heading', { name: 'Créditos recebidos', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Novo Documento' }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel('Operação').selectOption('SAIDA');
+    ok(await dlg.getByTestId('dica-saida').isVisible(), 'escolher "Saída: repasse a outra UG" mostra a explicação');
+    ok(await dlg.getByLabel(/Pagar a fatura/).count() === 0, 'saída não oferece pagar faturas');
+    await dlg.getByLabel('Tipo Documento').selectOption('ALTCRED');
+    await dlg.getByLabel('Número Documento').fill('G484.2026.AC.09001');
+    await dlg.getByLabel('Valor Total').fill('250000'); // R$ 2.500,00
+    await dlg.getByLabel('Data', { exact: true }).fill('2026-11-20');
+    await dlg.getByLabel('Cliente', { exact: true }).fill('UG 740000 - Base de destino');
+    await dlg.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await page.getByRole('button', { name: 'Saídas (repasses)', exact: true }).click();
+    await page.getByText('G484.2026.AC.09001').first().waitFor({ timeout: 15000 });
+    const doc = db.received_documents.find(d => d.document_number === 'G484.2026.AC.09001');
+    ok(doc && doc.operation === 'SAIDA' && Number(doc.total_value) === 2500, 'gravada como SAIDA com o valor de R$ 2.500,00');
+    ok(await page.getByText('Saída (repasse)').first().isVisible(), 'a aba "Saídas (repasses)" mostra o destino da ALTCRED');
+    const conc = (await page.getByTestId('conciliacao-creditos').innerText()).replace(/\s+/g, ' ');
+    ok(/Recebido R\$ 0,00/.test(conc) && /Saídas \(repasses a outra UG\) R\$ 2\.500,00/.test(conc), `fora do Recebido; aparece como saída na conferência (${conc.slice(0, 140)})`);
+    await page.getByRole('button', { name: 'Fluxo de caixa' }).click();
+    await page.getByRole('heading', { name: 'Fluxo de Caixa' }).waitFor();
+    await page.getByText('G484.2026.AC.09001').first().waitFor({ timeout: 15000 });
+    ok(await page.getByRole('button', { name: 'Editar G484.2026.AC.09001' }).count() === 0, 'a saída vinda de ALTCRED não tem Editar/Excluir no Fluxo (muda em Recebimentos)');
+  });
+
   await cenario('SIPLAD: situação da ALTCRED (processada, aguardando, devolvida) identificada na importação, na lista e no filtro', [pdfSiplad('Aguardando processamento', 'Z999.2026.AC.00002'), pdfSiplad('Devolvido à origem', 'Z999.2026.AC.00003'), pdfSiplad('Processada', 'Z999.2026.AC.00004')], async (page, db, arquivos) => {
     await page.getByRole('button', { name: 'Créditos recebidos', exact: true }).first().click();
     await page.getByRole('button', { name: 'Importar ALTCRED do PDF do SIPLAD' }).click();

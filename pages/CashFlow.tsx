@@ -90,15 +90,15 @@ const Lancamentos: React.FC = () => {
   const rotuloClasse = (c: string) => (c.startsWith('R') ? c.slice(1) : ({ ENERGIA: 'Energia', AGUA: 'Água e Esgoto', TELEFONIA: 'Telefonia', REBOCADORES: 'Rebocadores', EXPEDIENTE: 'Material de expediente e limpeza', OUTROS: 'Outros' } as Record<string, string>)[c] || '');
   const neInvalida = formData.documentType !== 'ALTCRED' && !!formData.documentNumber && !lerNE(formData.documentNumber);
   // NE já lançadas (para reconhecer o REFORÇO: aumento do valor da mesma NE, sem empenho novo)
-  const nesLancadas: NEExistente[] = items.filter(i => i.type === 'EXIT').map(i => ({ numero: i.documentNumber, data: i.date, valor: i.value, client: i.client, rubric: i.rubric }));
+  const nesLancadas: NEExistente[] = items.filter(i => i.type === 'EXIT' && !i.deDocumento).map(i => ({ numero: i.documentNumber, data: i.date, valor: i.value, client: i.client, rubric: i.rubric }));
   /** primeiro lançamento de cada NE (o empenho); os seguintes, com o mesmo número, são reforços */
   const primeiroDaNE = new Map<string, string>();
-  [...items].filter(i => i.type === 'EXIT').sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id.localeCompare(b.id))
+  [...items].filter(i => i.type === 'EXIT' && !i.deDocumento).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.id.localeCompare(b.id))
     .forEach(i => { const k = (i.documentNumber || '').trim().toUpperCase(); if (!primeiroDaNE.has(k)) primeiroDaNE.set(k, i.id); });
-  const ehReforco = (i: CashFlowItem) => i.type === 'EXIT' && primeiroDaNE.get((i.documentNumber || '').trim().toUpperCase()) !== i.id;
+  const ehReforco = (i: CashFlowItem) => i.type === 'EXIT' && !i.deDocumento && primeiroDaNE.get((i.documentNumber || '').trim().toUpperCase()) !== i.id;
   const neDoForm = (formData.documentNumber || '').trim().toUpperCase();
-  const originalDoForm = neDoForm ? items.find(i => i.type === 'EXIT' && i.id === primeiroDaNE.get(neDoForm) && i.id !== editingId) : undefined;
-  const totalDaNE = (ne: string) => items.filter(i => i.type === 'EXIT' && !i.isCanceled && (i.documentNumber || '').trim().toUpperCase() === ne).reduce((t, i) => t + i.value, 0);
+  const originalDoForm = neDoForm ? items.find(i => i.type === 'EXIT' && !i.deDocumento && i.id === primeiroDaNE.get(neDoForm) && i.id !== editingId) : undefined;
+  const totalDaNE = (ne: string) => items.filter(i => i.type === 'EXIT' && !i.deDocumento && !i.isCanceled && (i.documentNumber || '').trim().toUpperCase() === ne).reduce((t, i) => t + i.value, 0);
 
   // importação da planilha de NE: primeiro a PRÉVIA, depois "Gravar"
   const [previaNE, setPreviaNE] = useState<PreviaNE | null>(null);
@@ -332,7 +332,7 @@ const Lancamentos: React.FC = () => {
   ];
   const grupos = agruparPorMes(filteredItems, items);
   const atencaoQtd = items.filter(i => precisaAtencao(i, classeDe(i))).length;
-  const saidasDaLista = filteredItems.filter(i => i.type === 'EXIT' && !isReadOnly);
+  const saidasDaLista = filteredItems.filter(i => i.type === 'EXIT' && !i.deDocumento && !isReadOnly);
   const filtrosLigados = [filterText && `Busca “${filterText}”`, filterType && (filterType === 'ENTRY' ? 'Só entradas' : 'Só saídas'), filterMonth && `Mês ${filterMonth}`, filterYear && `Ano ${filterYear}`,
     filterClasse && (filterClasse === 'ATENCAO' ? 'Sem classificação' : etiquetaDaClasse(filterClasse, rubricasAno).completo), filterDestino && ({ PAGAMENTO: 'Pagar faturas', ADIANTAMENTO: 'Adiantamento', OUTROS: 'Outros serviços' } as Record<string, string>)[filterDestino]].filter(Boolean) as string[];
   const limparFiltros = () => { setFilterText(''); setFilterMonth(''); setFilterYear(''); setFilterType(''); setFilterClasse(''); setFilterDestino(''); };
@@ -491,7 +491,7 @@ const Lancamentos: React.FC = () => {
                     return (
                       <tr key={`${item.id}-${idx}`} className={`border-b border-slate-100 hover:bg-slate-50 align-top ${item.isCanceled ? 'bg-slate-100' : ''}`}>
                         <td className="pl-3 pr-1 py-2">
-                          {item.type === 'EXIT' && !isReadOnly && <input type="checkbox" aria-label={`Selecionar ${item.documentNumber}`} checked={selecionados.has(item.id)} onChange={() => setSelecionados(alternar(selecionados, item.id))} />}
+                          {item.type === 'EXIT' && !item.deDocumento && !isReadOnly && <input type="checkbox" aria-label={`Selecionar ${item.documentNumber}`} checked={selecionados.has(item.id)} onChange={() => setSelecionados(alternar(selecionados, item.id))} />}
                         </td>
                         <td className="px-2 py-2 text-xs text-slate-500 whitespace-nowrap">{dataBR(item.date)}</td>
                         <td className="px-2 py-2">
@@ -535,7 +535,8 @@ const Lancamentos: React.FC = () => {
                         </td>
                         <td className={`px-2 py-2 text-right text-[13px] font-bold tabular-nums whitespace-nowrap ${item.balanceAfter < 0 ? 'text-orange-700' : 'text-slate-700'}`}>{brl(item.balanceAfter)}</td>
                         <td className="px-2 py-2 text-right">
-                          {item.type === 'EXIT' && !isReadOnly && (
+                          {item.type === 'EXIT' && item.deDocumento && <span className="text-[11px] text-slate-400" title="Veio de uma ALTCRED de saída: edite em Recebimentos">Recebimentos</span>}
+                          {item.type === 'EXIT' && !item.deDocumento && !isReadOnly && (
                             <div className="flex justify-end gap-2">
                               <button onClick={() => handleEdit(item)} className="text-indigo-600 hover:text-indigo-900" aria-label={`Editar ${item.documentNumber}`} title="Editar"><Edit2 size={16} /></button>
                               <button onClick={() => setDeleteId(item.id)} className="text-red-600 hover:text-red-900" aria-label={`Excluir ${item.documentNumber}`} title="Excluir"><Trash2 size={16} /></button>

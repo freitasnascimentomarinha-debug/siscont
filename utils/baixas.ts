@@ -15,7 +15,7 @@ export const ehAdiantamento = (b: BaixaTipada, doc?: DocOperacao | null): boolea
  * serviços, sem fatura) não paga fatura nenhuma: não tem saldo para baixa (continua listada no Fluxo de caixa como toda ALTCRED).
  */
 export const saldoDisponivelDoc = (d: { operation: string; totalValue: number; pendencia?: string | null }, usado: number): number =>
-  d.operation === 'OUTROS' || !!d.pendencia?.trim() ? 0 : Math.round((d.totalValue - usado) * 100) / 100 + 0;   // "+ 0": troca -0 por 0 (evita "R$ -0,00")
+  d.operation === 'OUTROS' || d.operation === 'SAIDA' || !!d.pendencia?.trim() ? 0 : Math.round((d.totalValue - usado) * 100) / 100 + 0;   // "+ 0": troca -0 por 0 (evita "R$ -0,00")
 
 /**
  * Ao mudar o documento de ADIANTAMENTO para outra operação (ex.: a ALTCRED deixou de ser adiantamento e virou pagamento),

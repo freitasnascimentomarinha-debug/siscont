@@ -267,10 +267,12 @@ export const ReceivedBalances: React.FC = () => {
   const conciliacao = (() => {
     const tipoDoc = filterTipoDoc === 'auto' ? (publico === 'EXTRA' ? 'todos' : 'ALTCRED') : filterTipoDoc;
     const base = documents.filter(d => !d.pendencia?.trim() && (tipoDoc === 'todos' || d.documentType === tipoDoc) && passaPublico(publico, docExtra(d)));
-    const recebido = r2(base.reduce((s, d) => s + d.totalValue, 0));
-    const outros = r2(base.filter(d => d.operation === OperationType.OUTROS).reduce((s, d) => s + d.totalValue, 0));
-    const aDestinar = r2(base.filter(d => d.operation !== OperationType.OUTROS).reduce((s, d) => s + Math.max(0, d.availableValue), 0));
-    return { recebido, outros, aDestinar, aplicado: r2(recebido - outros - aDestinar) };
+    const entradas = base.filter(d => d.operation !== OperationType.SAIDA);   // repasses a outra UG são saída: ficam fora do Recebido
+    const recebido = r2(entradas.reduce((s, d) => s + d.totalValue, 0));
+    const outros = r2(entradas.filter(d => d.operation === OperationType.OUTROS).reduce((s, d) => s + d.totalValue, 0));
+    const aDestinar = r2(entradas.filter(d => d.operation !== OperationType.OUTROS).reduce((s, d) => s + Math.max(0, d.availableValue), 0));
+    const repasses = r2(base.filter(d => d.operation === OperationType.SAIDA).reduce((s, d) => s + d.totalValue, 0));
+    return { recebido, outros, aDestinar, aplicado: r2(recebido - outros - aDestinar), repasses };
   })();
   const stats = {
     count: filteredDocs.length,
@@ -354,22 +356,23 @@ export const ReceivedBalances: React.FC = () => {
     // cliente digitado com código/sigla na frente ou atrás ("65730 - Centro X"): liga sozinho à OM do cadastro (se for uma só);
     // se não existir no cadastro, avisa antes de salvar (o crédito não abate a dívida de nenhuma OM até ser ligado)
     let ligacao: OM | undefined;
-    if (!docFormData.omId) {
+    if (!docFormData.omId && docFormData.operation !== OperationType.SAIDA) {
       ligacao = acharOM(docFormData.client!, docFormData.ug, oms);
       if (!ligacao && !window.confirm(`O cliente "${docFormData.client}" não está no cadastro de OM.\n\nSe salvar assim, o crédito NÃO abate a dívida de nenhuma OM no Mapa Analítico até você ligar o documento à OM certa.\n\nSalvar mesmo assim? (Cancele para escolher o cliente na lista.)`)) return;
     }
     const type = (docFormData.documentType as DocumentType) || DocumentType.ALTCRED;
 
+    const ehSaida = docFormData.operation === OperationType.SAIDA;
     const payload: ReceivedDocument = {
       id: editingId || uuidv4(),
       ug: docFormData.ug || '',
-      sector: docFormData.sector || '',
-      command: docFormData.command || '',
+      sector: docFormData.sector || (ehSaida ? 'SAÍDA' : ''),
+      command: docFormData.command || (ehSaida ? 'REPASSE' : ''),
       client: ligacao ? ligacao.nome : docFormData.client!,
       documentNumber: docFormData.documentNumber!,
       documentType: type,
       totalValue: r2(Number(docFormData.totalValue)),
-      availableValue: editingId ? (docFormData.availableValue || 0) : r2(Number(docFormData.totalValue)),
+      availableValue: ehSaida ? 0 : editingId ? (docFormData.availableValue || 0) : r2(Number(docFormData.totalValue)),
       date: docFormData.date || hojeISO(),
       informedAdvance: false,
       operation: (docFormData.operation as OperationType) || OperationType.PAGAMENTO,
@@ -383,7 +386,7 @@ export const ReceivedBalances: React.FC = () => {
     if (payload.operation !== OperationType.OUTROS && payload.finalidade !== undefined) payload.finalidade = null;   // a finalidade só vale para "outros serviços"
 
     // faturas escolhidas para pagar já na inclusão (só documento novo; não vale para "Outros")
-    const escolhidas = !editingId && payload.operation !== OperationType.OUTROS
+    const escolhidas = !editingId && payload.operation !== OperationType.OUTROS && payload.operation !== OperationType.SAIDA
       ? pagarNaInclusao.ids.map(id => invoices.find(i => i.id === id)).filter(Boolean) as Invoice[] : [];
     const itens = distribuirPagamento(payload.totalValue, escolhidas.map(f => ({ id: f.id, saldo: saldoDaFatura(f) })), pagarNaInclusao.manuais).filter(i => i.valor > 0.005);
     if (itens.length && motivoBloqueio(payload.situacaoSiplad)) { setSaveError(motivoBloqueio(payload.situacaoSiplad)); return; }
@@ -661,7 +664,13 @@ export const ReceivedBalances: React.FC = () => {
                                   <p className="text-xs text-slate-400 uppercase">Valor Total</p>
                                   <p className="font-semibold text-slate-700">R$ {doc.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
                                 </div>
-                                {doc.operation === OperationType.OUTROS ? (
+                                {doc.operation === OperationType.SAIDA ? (
+                                  <div className="text-right" title="Repasse a outra UG: sai do saldo do Fluxo de caixa; não paga fatura nem é crédito de OM">
+                                    <p className="text-xs text-slate-400 uppercase">Destino</p>
+                                    <p className="font-bold text-rose-700">Saída (repasse)</p>
+                                    <p className="text-xs text-slate-500">outra UG</p>
+                                  </div>
+                                ) : doc.operation === OperationType.OUTROS ? (
                                   <div className="text-right" title="Crédito recebido na R.901.16 para outros serviços: não paga fatura; fica fora das baixas e do saldo a destinar">
                                     <p className="text-xs text-slate-400 uppercase">Destino</p>
                                     <p className="font-bold text-slate-600">Outros serviços</p>
@@ -827,11 +836,11 @@ export const ReceivedBalances: React.FC = () => {
           <p className="text-xs text-slate-500 uppercase font-semibold">Total Documentos</p>
           <p className="text-xl font-bold text-slate-800">{stats.count}</p>
         </div>
-        {activeTab === OperationType.OUTROS ? (
+        {activeTab === OperationType.OUTROS || activeTab === OperationType.SAIDA ? (
           <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
             <p className="text-xs text-slate-500 uppercase font-semibold">Destino</p>
-            <p className="text-sm font-bold text-slate-700 mt-1">Outros serviços</p>
-            <p className="text-xs text-slate-500">não pagam fatura</p>
+            <p className="text-sm font-bold text-slate-700 mt-1">{activeTab === OperationType.SAIDA ? 'Repasse a outra UG' : 'Outros serviços'}</p>
+            <p className="text-xs text-slate-500">{activeTab === OperationType.SAIDA ? 'sai do saldo' : 'não pagam fatura'}</p>
           </div>
         ) : (
           <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
@@ -843,7 +852,7 @@ export const ReceivedBalances: React.FC = () => {
           <p className="text-xs text-slate-500 uppercase font-semibold">Valor Total Recebido</p>
           <p className="text-xl font-bold text-blue-600">R$ {stats.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
         </div>
-        {activeTab === OperationType.OUTROS ? (
+        {activeTab === OperationType.OUTROS || activeTab === OperationType.SAIDA ? (
           <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
             <p className="text-xs text-slate-500 uppercase font-semibold">Não paga fatura</p>
             <p className="text-xl font-bold text-slate-600">R$ {stats.totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
@@ -867,6 +876,7 @@ export const ReceivedBalances: React.FC = () => {
             { t: 'A destinar', v: conciliacao.aDestinar, cor: 'text-emerald-700', dica: 'Ainda disponível para baixar faturas ou ficar como adiantamento' },
             { op: '+' },
             { t: 'Outros serviços', v: conciliacao.outros, cor: 'text-slate-600', dica: 'Não paga fatura: fica fora das baixas e do saldo a destinar' },
+            ...(conciliacao.repasses > 0.005 ? [{ op: '|' }, { t: 'Saídas (repasses a outra UG)', v: conciliacao.repasses, cor: 'text-rose-700', dica: 'ALTCRED de saída: fora do Recebido; saem do saldo do Fluxo de caixa' }] : []),
           ] as any[]).map((x, i) => x.op
             ? <span key={i} className="self-center text-lg font-bold text-slate-400" aria-hidden>{x.op}</span>
             : <div key={i} className="flex-1 min-w-[9rem] rounded-md bg-slate-50 border border-slate-200 px-3 py-2" title={x.dica}>
@@ -910,7 +920,7 @@ export const ReceivedBalances: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex space-x-1 border-b border-slate-200">
-        {[OperationType.PAGAMENTO, OperationType.ADIANTAMENTO, OperationType.OUTROS].map((op) => (
+        {[OperationType.PAGAMENTO, OperationType.ADIANTAMENTO, OperationType.OUTROS, OperationType.SAIDA].map((op) => (
           <button
             key={op}
             onClick={() => setActiveTab(op)}
@@ -919,7 +929,7 @@ export const ReceivedBalances: React.FC = () => {
               : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
           >
-            {op === OperationType.OUTROS ? 'Outros serviços' : op.charAt(0) + op.slice(1).toLowerCase() + 's'}
+            {op === OperationType.OUTROS ? 'Outros serviços' : op === OperationType.SAIDA ? 'Saídas (repasses)' : op.charAt(0) + op.slice(1).toLowerCase() + 's'}
           </button>
         ))}
       </div>
@@ -1020,11 +1030,15 @@ export const ReceivedBalances: React.FC = () => {
             options={[
               { label: 'Pagamento', value: OperationType.PAGAMENTO },
               { label: 'Adiantamento', value: OperationType.ADIANTAMENTO },
-              { label: 'Outros serviços (não paga fatura)', value: OperationType.OUTROS }
+              { label: 'Outros serviços (não paga fatura)', value: OperationType.OUTROS },
+              { label: 'Saída: repasse a outra UG (não paga fatura, sai do saldo)', value: OperationType.SAIDA }
             ]}
             value={docFormData.operation || ''}
             onChange={e => setDocFormData({ ...docFormData, operation: e.target.value as any })}
           />
+          {docFormData.operation === OperationType.SAIDA && (
+            <p className="md:col-span-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded p-2" data-testid="dica-saida">ALTCRED de <b>saída</b> (repasse a outra UG): no campo Cliente, informe a UG ou unidade de destino. Ela <b>não paga fatura</b>, não vira crédito de OM e entra no Fluxo de caixa como <b>saída</b>.</p>
+          )}
           {docFormData.operation === OperationType.OUTROS && (
             <Select label="Finalidade (outros serviços)" options={[{ label: 'Sem indicação', value: '' }, ...FINALIDADES.map(f => ({ label: f.rotulo, value: f.id }))]}
               value={docFormData.finalidade || ''} onChange={e => setDocFormData({ ...docFormData, finalidade: (e.target.value || null) as any })} />
@@ -1048,7 +1062,7 @@ export const ReceivedBalances: React.FC = () => {
           <Input label="Observação" className="md:col-span-2" value={docFormData.observation || ''} onChange={e => setDocFormData({ ...docFormData, observation: e.target.value })} />
         </div>
         <CamposFase2 dados={docFormData} onChange={d => setDocFormData({ ...docFormData, ...d })} />
-        {!editingId && docFormData.operation !== OperationType.OUTROS && (() => {
+        {!editingId && docFormData.operation !== OperationType.OUTROS && docFormData.operation !== OperationType.SAIDA && (() => {
           const om = resolv.omDoDocumento({ client: docFormData.client || '', ug: docFormData.ug });
           return <FaturasParaPagar faturas={openInvoices} omId={om?.id ?? null} nomeOM={om?.nome} valorDoc={Number(docFormData.totalValue) || 0}
             selecao={pagarNaInclusao} onChange={setPagarNaInclusao} adiantamento={docFormData.operation === OperationType.ADIANTAMENTO} />;

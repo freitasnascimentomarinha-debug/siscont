@@ -6,6 +6,7 @@ import { comoRecebimentoOutros, ItemImportacao } from '../services/recebimentosS
 describe('ALTCRED "Outros" (outros serviços: não paga fatura)', () => {
   it('não oferece saldo para baixa de fatura; as demais continuam como antes', () => {
     expect(saldoDisponivelDoc({ operation: 'OUTROS', totalValue: 5000 }, 0)).toBe(0);
+    expect(saldoDisponivelDoc({ operation: 'SAIDA', totalValue: 5000 }, 0)).toBe(0);   // repasse a outra UG: saída, não crédito
     expect(saldoDisponivelDoc({ operation: 'PAGAMENTO', totalValue: 5000 }, 1200.5)).toBe(3799.5);
     expect(saldoDisponivelDoc({ operation: 'ADIANTAMENTO', totalValue: 100 }, 100)).toBe(0);
   });

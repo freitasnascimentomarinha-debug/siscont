@@ -28,6 +28,8 @@ export enum OperationType {
   ADIANTAMENTO = 'ADIANTAMENTO',
   PAGAMENTO = 'PAGAMENTO',
   OUTROS = 'OUTROS',
+  /** ALTCRED de saída: transferência/repasse a outra UG. Não paga fatura, não é crédito de OM e reduz o saldo do Fluxo de caixa. */
+  SAIDA = 'SAIDA',
   // RESERVADO removed as requested
 }
 
@@ -300,6 +302,8 @@ export interface CashFlowItem {
   documentType?: DocumentType;
   /** só nas entradas (ALTCRED): o que foi feito com o crédito */
   destino?: 'PAGAMENTO' | 'ADIANTAMENTO' | 'OUTROS';
+  /** saída que veio de uma ALTCRED de repasse (não é empenho): não se edita nem se exclui aqui */
+  deDocumento?: boolean;
   finalidade?: string | null;
   aguardando?: boolean;
   balanceAfter: number;

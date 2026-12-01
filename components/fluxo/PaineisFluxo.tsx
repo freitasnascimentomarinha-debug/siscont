@@ -47,7 +47,7 @@ export const SaldoMensal: React.FC = () => {
   const { base, saidas, naoInstalado } = useDados(ano);
   const linhas = useMemo(() => {
     if (!base) return [];
-    const movs = [...base.docs.filter(d => d.documentType !== DocumentType.GRU).map(d => ({ data: d.date, tipo: 'ENTRADA' as const, valor: d.totalValue })), ...saidas.filter(ativa).map(s => ({ data: s.date, tipo: 'SAIDA' as const, valor: s.value }))];
+    const movs = [...base.docs.filter(d => d.documentType !== DocumentType.GRU).map(d => ({ data: d.date, tipo: (d.operation === 'SAIDA' ? 'SAIDA' : 'ENTRADA') as 'ENTRADA' | 'SAIDA', valor: d.totalValue })), ...saidas.filter(ativa).map(s => ({ data: s.date, tipo: 'SAIDA' as const, valor: s.value }))];
     return saldoMensal(movs, `${ano}-01`, `${ano}-12`);
   }, [base, saidas, ano]);
   if (naoInstalado) return <Aviso009 />;
@@ -137,10 +137,12 @@ export const Disponivel: React.FC = () => {
   const { base, saidas, naoInstalado } = useDados(ano);
   const dados = useMemo(() => {
     if (!base) return null;
-    const docs = base.docs.filter(d => d.documentType !== DocumentType.GRU && !d.pendencia?.trim()).filter(d => (d.exercicio ?? Number(d.date.slice(0, 4))) === ano).map(d => ({ id: d.id, valor: d.totalValue, outros: d.operation === 'OUTROS', finalidade: d.finalidade ?? null }));
+    const docs = base.docs.filter(d => d.documentType !== DocumentType.GRU && !d.pendencia?.trim() && d.operation !== 'SAIDA').filter(d => (d.exercicio ?? Number(d.date.slice(0, 4))) === ano).map(d => ({ id: d.id, valor: d.totalValue, outros: d.operation === 'OUTROS', finalidade: d.finalidade ?? null }));
     const ent = entradasPorCategoria(docs, baixasComSigla(base));
     const sai: Record<Categoria, number> = { ENERGIA: 0, AGUA: 0, TELEFONIA: 0, REBOCADORES: 0, EXPEDIENTE: 0, OUTROS: 0, SEM_INDICACAO: 0 };
     saidas.filter(s => ativa(s) && s.date.startsWith(String(ano))).forEach(s => { const c = categoriaDaSaida(s); sai[c] = Math.round((sai[c] + s.value) * 100) / 100; });
+    // ALTCRED de saída (repasse a outra UG): sai do saldo, na categoria Outros
+    base.docs.filter(d => d.documentType !== DocumentType.GRU && !d.pendencia?.trim() && d.operation === 'SAIDA' && (d.exercicio ?? Number(d.date.slice(0, 4))) === ano).forEach(d => { sai.OUTROS = Math.round((sai.OUTROS + d.totalValue) * 100) / 100; });
     return { ent, sai };
   }, [base, saidas, ano]);
   if (naoInstalado) return <Aviso009 />;
