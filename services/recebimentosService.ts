@@ -134,6 +134,17 @@ export function comoRecebimentoOutros(i: ItemImportacao, finalidade?: ReceivedDo
     observation: [i.doc.observation, nota].filter(Boolean).join(' | ') } };
 }
 
+/**
+ * ALTCRED que é SAÍDA (repasse/transferência a outra UG): cadastrada na operação "Saída".
+ * Não paga fatura, não vira crédito de OM e entra no Fluxo de caixa como saída (reduz o saldo).
+ */
+export function comoSaidaImportada(i: ItemImportacao): ItemImportacao {
+  if (i.acao === 'ESTORNO' || i.acao === 'IGNORAR') return i;
+  const nota = 'ALTCRED de saída: repasse/transferência a outra UG (não paga fatura).';
+  return { ...i, doc: { ...i.doc, operation: OperationType.SAIDA, aguardando: false, informedAdvance: false, sobraAdiantamento: false, destinacao: [], finalidade: null, availableValue: 0,
+    observation: [i.doc.observation, nota].filter(Boolean).join(' | ') } };
+}
+
 /** ALTCRED com pendência (algo a verificar): fica registrada e visível, mas FORA do saldo, das baixas e do fluxo de caixa até a pendência ser resolvida. */
 export function comPendencia(i: ItemImportacao, texto: string): ItemImportacao {
   if (i.acao === 'IGNORAR' || !texto.trim()) return i;

@@ -3293,7 +3293,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByText('Z999.2026.AC.00010').first().waitFor({ timeout: 20000 });
     ok(await page.getByLabel('Ação para Z999.2026.AC.00011').inputValue() === 'IGNORAR', 'a devolvida continua vindo como "Não importar"');
     const opcoes = await page.getByLabel('Ação para Z999.2026.AC.00010').locator('option').allInnerTexts();
-    ok(opcoes.some(o => /pagar faturas/.test(o)) && opcoes.some(o => /adiantamento/.test(o)) && opcoes.some(o => /outros serviços \(não paga fatura\)/.test(o)), 'cada linha oferece: pagar faturas, adiantamento e outros serviços (não paga fatura)');
+    ok(opcoes.some(o => /pagar faturas/.test(o)) && opcoes.some(o => /adiantamento/.test(o)) && opcoes.some(o => /outros serviços \(não paga fatura\)/.test(o)) && opcoes.some(o => /saída \(repasse a outra UG\)/.test(o)), 'cada linha oferece: pagar faturas, adiantamento, outros serviços e saída (repasse a outra UG)');
     // uma "Não importar" também pode virar Outros (o usuário sabe que o crédito entrou), com aviso de conferência
     await page.getByLabel('Ação para Z999.2026.AC.00011').selectOption('OUTROS');
     ok(await page.getByText(/Confira se o crédito realmente entrou na R\.901\.16/).isVisible(), 'avisa para conferir quando a situação no SIPLAD não é de crédito entrado');
@@ -3351,6 +3351,22 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('heading', { name: 'Fluxo de Caixa' }).waitFor();
     await page.getByText('G484.2026.AC.09001').first().waitFor({ timeout: 15000 });
     ok(await page.getByRole('button', { name: 'Editar G484.2026.AC.09001' }).count() === 0, 'a saída vinda de ALTCRED não tem Editar/Excluir no Fluxo (muda em Recebimentos)');
+  });
+
+  await cenario('SIPLAD: ALTCRED marcada como saída (repasse a outra UG) é gravada como SAIDA, sem pagar fatura', [pdfSiplad('Processada', 'Z999.2026.AC.00020')], async (page, db, arquivos) => {
+    await page.getByRole('button', { name: 'Créditos recebidos', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Importar ALTCRED do PDF do SIPLAD' }).click();
+    await page.locator('input[type=file][accept*="pdf"]').setInputFiles(arquivos);
+    await page.getByText('Z999.2026.AC.00020').first().waitFor({ timeout: 20000 });
+    await page.getByLabel('Ação para Z999.2026.AC.00020').selectOption('SAIDA');
+    ok(await page.getByLabel('Pagar faturas depois de gravar: Z999.2026.AC.00020').count() === 0, 'marcada como saída, não oferece pagar faturas depois de gravar');
+    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByText(/ALTCRED gravada\(s\) a partir do SIPLAD/).waitFor();
+    const d = db.received_documents.find(x => x.document_number === 'Z999.2026.AC.00020');
+    ok(d && d.operation === 'SAIDA' && d.aguardando === false && /ALTCRED de saída/.test(d.observation || ''), 'gravada como SAIDA, com a nota e sem ficar aguardando destinação');
+    await page.getByRole('button', { name: 'Saídas (repasses)', exact: true }).click();
+    await page.getByText('Z999.2026.AC.00020').first().waitFor();
+    ok(await page.getByText('Saída (repasse)').first().isVisible(), 'aparece na aba "Saídas (repasses)"');
   });
 
   await cenario('SIPLAD: situação da ALTCRED (processada, aguardando, devolvida) identificada na importação, na lista e no filtro', [pdfSiplad('Aguardando processamento', 'Z999.2026.AC.00002'), pdfSiplad('Devolvido à origem', 'Z999.2026.AC.00003'), pdfSiplad('Processada', 'Z999.2026.AC.00004')], async (page, db, arquivos) => {

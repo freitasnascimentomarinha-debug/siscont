@@ -4,7 +4,7 @@ import { Invoice, OM, PaymentAllocation, ReceivedDocument } from '../../types';
 import { proporBaixa } from '../../utils/baixaAssistida';
 import { FINALIDADES } from '../../utils/relatorios';
 import { extrairCitacoesParciais, itensDoPdf, lerSolicitacoesDetalhado, ordemDeExibicao, OrdemAltcred, ordenarPorAntiguidade, ROTULO_ORDEM, SolicitacaoAltcred } from '../../utils/altcredSiplad';
-import { AcaoImportacao, carregarCadastro, faturasCandidatas, comPendencia, comoAdiantamentoImportado, comoRecebimentoOutros, gravarImportacaoSiplad, ItemImportacao, planejarImportacaoSiplad } from '../../services/recebimentosService';
+import { AcaoImportacao, carregarCadastro, faturasCandidatas, comPendencia, comoAdiantamentoImportado, comoRecebimentoOutros, comoSaidaImportada, gravarImportacaoSiplad, ItemImportacao, planejarImportacaoSiplad } from '../../services/recebimentosService';
 import { notify } from '../../utils/notify';
 import { classificarSituacao } from '../../utils/situacaoSiplad';
 import { Modal } from '../ui/Modal';
@@ -80,7 +80,7 @@ export const ImportarSipladModal: React.FC<{
   const [descartadas, setDescartadas] = useState<SolicitacaoAltcred[]>([]);
   const [ignorados, setIgnorados] = useState<Set<number>>(new Set());
   // destino escolhido por linha: o padrão (pagar faturas) não precisa de escolha; adiantamento ou outros serviços (não paga fatura, com finalidade opcional)
-  const [destino, setDestino] = useState<Record<number, 'ADIANTAMENTO' | 'OUTROS'>>({});
+  const [destino, setDestino] = useState<Record<number, 'ADIANTAMENTO' | 'OUTROS' | 'SAIDA'>>({});
   const [finalidade, setFinalidade] = useState<Record<number, string>>({});
   // pendência por linha (algo a verificar): a ALTCRED é registrada, mas só entra no saldo e no fluxo depois de resolvida
   const [pendencia, setPendencia] = useState<Record<number, string | undefined>>({});
@@ -140,11 +140,11 @@ export const ImportarSipladModal: React.FC<{
       if (semTexto >= 0) { notify.error(`Informe o que verificar na pendência da ${itens[semTexto].sol.numero}.`); setGravando(false); return; }
       const n = await gravarImportacaoSiplad(itens.map((i, k) => {
         if (ignorados.has(k)) return { ...i, acao: 'IGNORAR' as const };
-        const base = destino[k] === 'OUTROS' ? comoRecebimentoOutros(i, (finalidade[k] || null) as any) : destino[k] === 'ADIANTAMENTO' ? comoAdiantamentoImportado(i) : i;
+        const base = destino[k] === 'SAIDA' ? comoSaidaImportada(i) : destino[k] === 'OUTROS' ? comoRecebimentoOutros(i, (finalidade[k] || null) as any) : destino[k] === 'ADIANTAMENTO' ? comoAdiantamentoImportado(i) : i;
         return pendencia[k] !== undefined ? comPendencia(base, pendencia[k]!) : base;
       }));
       notify.success(`${n} ALTCRED gravada(s) a partir do SIPLAD.`);
-      const pagar = itens.filter((_, k) => pagarDepois[k] && !ignorados.has(k) && pendencia[k] === undefined && destino[k] !== 'OUTROS').map(i => i.sol.numero);
+      const pagar = itens.filter((_, k) => pagarDepois[k] && !ignorados.has(k) && pendencia[k] === undefined && destino[k] !== 'OUTROS' && destino[k] !== 'SAIDA').map(i => i.sol.numero);
       setItens([]); setDescartadas([]);
       await onGravado();
       onClose();
@@ -284,12 +284,13 @@ export const ImportarSipladModal: React.FC<{
                           onChange={e => {
                             const v = e.target.value;
                             setIgnorados(prev => { const s2 = new Set(prev); if (v === 'IGNORAR') s2.add(n); else s2.delete(n); return s2; });
-                            setDestino(prev => { const d2 = { ...prev }; if (v === 'ADIANTAMENTO' || v === 'OUTROS') d2[n] = v; else delete d2[n]; return d2; });
+                            setDestino(prev => { const d2 = { ...prev }; if (v === 'ADIANTAMENTO' || v === 'OUTROS' || v === 'SAIDA') d2[n] = v; else delete d2[n]; return d2; });
                           }}
                           className="border border-slate-300 rounded px-2 py-1 bg-white font-normal">
                           <option value={i.acao}>{i.acao === 'NOVA' ? 'Cadastrar nova (pagar faturas)' : ROTULO[i.acao]}</option>
                           {i.acao !== 'ESTORNO' && <option value="ADIANTAMENTO">Cadastrar como adiantamento</option>}
                           {i.acao !== 'ESTORNO' && <option value="OUTROS">Cadastrar como outros serviços (não paga fatura)</option>}
+                          {i.acao !== 'ESTORNO' && <option value="SAIDA">Cadastrar como saída (repasse a outra UG)</option>}
                           <option value="IGNORAR">{ROTULO.IGNORAR}</option>
                         </select>
                       </label>
@@ -301,7 +302,7 @@ export const ImportarSipladModal: React.FC<{
                           </select>
                         </label>
                       )}
-                      {onPagarDepois && !ign && i.acao !== 'ESTORNO' && destino[n] !== 'OUTROS' && pendencia[n] === undefined && st.recebido && (!cobertura || (cobertura[n]?.restantes ?? 1) > 0) && (
+                      {onPagarDepois && !ign && i.acao !== 'ESTORNO' && destino[n] !== 'OUTROS' && destino[n] !== 'SAIDA' && pendencia[n] === undefined && st.recebido && (!cobertura || (cobertura[n]?.restantes ?? 1) > 0) && (
                         <label className="flex items-center gap-1.5 text-primary-800 font-semibold">
                           <input type="checkbox" className="h-3.5 w-3.5 accent-primary-600" checked={!!pagarDepois[n]} aria-label={`Pagar faturas depois de gravar: ${i.sol.numero}`}
                             onChange={e => setPagarDepois(p => ({ ...p, [n]: e.target.checked }))} />
@@ -316,7 +317,7 @@ export const ImportarSipladModal: React.FC<{
                         </label>
                       )}
                     </div>
-                    {!ign && destino[n] === 'OUTROS' && !st.recebido && st.codigo !== 'AGUARDANDO' && st.codigo !== 'EM_ANALISE' && (
+                    {!ign && (destino[n] === 'OUTROS' || destino[n] === 'SAIDA') && !st.recebido && st.codigo !== 'AGUARDANDO' && st.codigo !== 'EM_ANALISE' && (
                       <div className="text-amber-700 flex gap-1"><AlertTriangle size={12} className="shrink-0 mt-0.5" />Situação no SIPLAD: {st.rotulo.toLowerCase()}. Confira se o crédito realmente entrou na R.901.16.</div>
                     )}
                     {!ign && i.acao !== 'ESTORNO' && pendencia[n] !== undefined && (

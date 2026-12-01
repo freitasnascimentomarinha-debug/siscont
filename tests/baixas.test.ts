@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { saldoDisponivelDoc } from '../utils/baixas';
-import { comoRecebimentoOutros, ItemImportacao } from '../services/recebimentosService';
+import { comoRecebimentoOutros, comoSaidaImportada, ItemImportacao } from '../services/recebimentosService';
 
 describe('ALTCRED "Outros" (outros serviços: não paga fatura)', () => {
   it('não oferece saldo para baixa de fatura; as demais continuam como antes', () => {
@@ -17,6 +17,17 @@ describe('ALTCRED "Outros" (outros serviços: não paga fatura)', () => {
     expect(novo.doc.observation).toBe('obs | Recebida na R.901.16 para outros serviços (não paga fatura).');
     const est = { ...base, acao: 'ESTORNO' } as ItemImportacao, ign = { ...base, acao: 'IGNORAR' } as ItemImportacao;
     expect(comoRecebimentoOutros(est)).toBe(est); expect(comoRecebimentoOutros(ign)).toBe(ign);
+  });
+});
+
+describe('ALTCRED de saída importada do SIPLAD', () => {
+  it('comoSaidaImportada vira operação SAIDA, sem saldo/destinação, com a nota; estorno e ignorar ficam como estão', () => {
+    const base: any = { sol: {}, avisos: [], doc: { operation: 'PAGAMENTO', aguardando: true, availableValue: 900, destinacao: [{ tipo: 'FATURA', valor: 'X' }], observation: 'obs' } };
+    const novo = comoSaidaImportada({ ...base, acao: 'NOVA' } as ItemImportacao);
+    expect(novo.doc).toMatchObject({ operation: 'SAIDA', aguardando: false, availableValue: 0, destinacao: [] });
+    expect(novo.doc.observation).toBe('obs | ALTCRED de saída: repasse/transferência a outra UG (não paga fatura).');
+    const est = { ...base, acao: 'ESTORNO' } as ItemImportacao, ign = { ...base, acao: 'IGNORAR' } as ItemImportacao;
+    expect(comoSaidaImportada(est)).toBe(est); expect(comoSaidaImportada(ign)).toBe(ign);
   });
 });
 
