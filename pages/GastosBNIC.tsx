@@ -1,17 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChevronDown, ChevronRight, Download, Pencil, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Pencil, Printer, RefreshCw } from 'lucide-react';
 // @ts-ignore - pacote xlsx sem tipos completos no build
 import * as XLSX from 'xlsx';
 import { Button } from '../components/ui/Button';
 import { BarraGrupos } from '../components/gastos/BarraGrupos';
+import { ImprimirSelecao } from '../components/gastos/ImprimirSelecao';
 import { Detalhe, DetalheGastos, detalheEmpenhos } from '../components/gastos/DetalheGastos';
 import { EditarGrupos, JuntarFornecedor } from '../components/gastos/EdicaoGastos';
 import { PARAM_GRUPOS, PARAM_UNIAO, useGastosBNIC } from '../components/gastos/useGastos';
 import { Kpi, Secao, Vazio, br, brl, compacto, mesBR, qtdBR } from '../components/painel/comum';
 import { useAuth } from '../context/AuthContext';
 import { veComoAdmin } from '../types';
-import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, grupoDaRubrica, mesDe } from '../utils/gastosBNIC';
+import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, categoriaDe, grupoDaRubrica, mesDe, montarGastos } from '../utils/gastosBNIC';
+import { SelecaoGastos, descricaoDaSelecao, empenhosDaSelecao, filtrarGastos, selecaoCompleta } from '../utils/selecaoGastos';
 import { notify } from '../utils/notify';
 import { baixarRelatorio } from '../utils/pdfRelatorio';
 import { relatorioGastos } from '../utils/relatoriosPdf';
@@ -40,6 +42,8 @@ export const GastosBNIC: React.FC = () => {
   const [detalhe, setDetalhe] = useState<Detalhe | null>(null);
   const [editandoGrupos, setEditandoGrupos] = useState(false);
   const [juntando, setJuntando] = useState<Fornecedor | null>(null);
+  const [imprimindo, setImprimindo] = useState(false);
+  const [sel, setSel] = useState<SelecaoGastos | null>(null);   // null = tudo marcado (padrão a cada abertura/atualização dos dados)
   const periodo = useMemo(() => ({ de: de <= ate ? de : ate, ate: de <= ate ? ate : de }), [de, ate]);
   const { taxa, gastos, utilidades, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida, saidasNoAno, salvarParametro, carregando, erro } = useGastosBNIC(ano, periodo, versao);
   const mudarAno = (a: number) => { setAno(a); setDe(`${a}-01`); setAte(a === anoAtual ? hoje.slice(0, 7) : `${a}-12`); };
@@ -99,6 +103,27 @@ export const GastosBNIC: React.FC = () => {
       baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0 }));
     } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
   };
+  const abrirSelecao = () => { setSel(selecaoCompleta(gastos, utilidades)); setImprimindo(true); };
+  const imprimirSelecao = () => {
+    if (!sel) return;
+    try {
+      const existentes = new Set(rubricas.map(r => r.numero));
+      const escolhidos = empenhosDaSelecao(noPeriodo, existentes, sel);
+      const forn = montarGastos(rubricas, escolhidos, periodo, opcoes).fornecedores;
+      const filtrado = filtrarGastos(gastos, sel, forn, escolhidos.length);
+      const util = utilidades.filter(u => sel.servicos.has(u.sigla));
+      const nomeRub = new Map(rubricas.map(r => [r.numero, r.descricao]));
+      baixarRelatorio(relatorioGastos({
+        ano, periodo, hoje, statusProposta: taxa?.status, gastos: filtrado, utilidades: util, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0,
+        selecao: descricaoDaSelecao(gastos, utilidades, sel), semFornecedores: !sel.fornecedores,
+        empenhos: sel.empenhos ? [...escolhidos].sort((a, b) => a.date.localeCompare(b.date) || a.documentNumber.localeCompare(b.documentNumber)).map(s => ({
+          ne: s.documentNumber, data: s.date, fornecedor: s.client, valor: s.value,
+          classe: s.rubricaNumero && existentes.has(s.rubricaNumero) ? `R${s.rubricaNumero} · ${nomeRub.get(s.rubricaNumero) || ''}` : (CATEGORIAS_SEM_RUBRICA[categoriaDe(s)] || 'Sem indicação'),
+        })) : undefined,
+      }));
+      setImprimindo(false);
+    } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
+  };
   const juntados = gastos.fornecedores.filter(f => f.variantes.length > 0);
   const alteradas = Object.keys(opcoes.grupos).length;
 
@@ -112,6 +137,7 @@ export const GastosBNIC: React.FC = () => {
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" onClick={exportarPdf} disabled={carregando || !taxa || gastos.grupos.length === 0}><Download size={14} className="mr-1" />PDF</Button>
+          <Button size="sm" variant="secondary" onClick={abrirSelecao} disabled={carregando || !taxa || gastos.grupos.length === 0}><Printer size={14} className="mr-1" />Imprimir com seleção</Button>
           <Button size="sm" variant="secondary" onClick={exportar} disabled={carregando || !taxa}><Download size={14} className="mr-1" />Excel</Button>
           <Button size="sm" variant="ghost" onClick={() => setVersao(v => v + 1)} isLoading={carregando}>{!carregando && <RefreshCw size={14} className="mr-1" />} Atualizar</Button>
         </div>
@@ -277,6 +303,7 @@ export const GastosBNIC: React.FC = () => {
         </>
       )}
       {detalhe && <DetalheGastos d={detalhe} onClose={() => setDetalhe(null)} />}
+      {imprimindo && sel && <ImprimirSelecao aberto={imprimindo} onClose={() => setImprimindo(false)} gastos={gastos} utilidades={utilidades} sel={sel} onMudar={setSel} onImprimir={imprimirSelecao} rotuloPeriodo={rotuloPeriodo} />}
       {editandoGrupos && <EditarGrupos rubricas={rubricas} atuais={opcoes.grupos} onSalvar={salvarGrupos} onClose={() => setEditandoGrupos(false)} />}
       {juntando && <JuntarFornecedor origem={juntando} todos={gastos.fornecedores} onSalvar={a => juntar(juntando, a)} onClose={() => setJuntando(null)} />}
     </div>

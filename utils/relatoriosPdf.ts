@@ -9,6 +9,10 @@ const mes = (ym: string) => `${ym.slice(5)}/${ym.slice(0, 4)}`;
 
 export interface EntradaGastosPdf {
   ano: number; periodo: { de: string; ate: string }; hoje: string; statusProposta?: string; gastos: ResultadoGastos; utilidades: Utilidade[];
+  /** texto da seleção feita para imprimir (aparece abaixo do título) */
+  selecao?: string; semFornecedores?: boolean;
+  /** lista de notas de empenho a imprimir (opcional) */
+  empenhos?: { ne: string; data: string; fornecedor: string; classe: string; valor: number }[];
   tcRecebida: number; quota: { anual: number; mensal: number; percentual: number } | null; aRatear: number; nomeOM?: (id: string) => string; omEmissoraId?: string | null;
 }
 export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
@@ -32,13 +36,19 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
     titulo: `Consumo da própria base (${rotulo})`, head: ['Serviço', 'Quantidade', 'Valor', '% do complexo', 'Posição'],
     body: e.utilidades.map(u => [u.nome, `${u.quantidade.toLocaleString('pt-BR')} ${u.unidade}`.trim(), brl(u.valor), pct(u.pct), u.posicao ? `${u.posicao}º de ${u.ranking.length}` : '-']), direita: [1, 2, 3, 4], total: ['Total medido da BNIC', '', brl(consumo), '', ''],
   });
-  if (g.fornecedores.length) tabelas.push({
+  if (g.fornecedores.length && !e.semFornecedores) tabelas.push({
     titulo: `Empenhos por fornecedor — 15 maiores de ${g.fornecedores.length} (outro recorte do mesmo dinheiro)`, head: ['Fornecedor', 'Empenhos', 'Valor', 'Rubricas / categorias'],
     body: g.fornecedores.slice(0, 15).map(f => [f.nome, f.qtd, brl(f.valor), [...f.rubricas.map(r => `R${r}`), ...f.categorias].join(', ') || '-']), direita: [1, 2],
+  });
+  if (e.empenhos?.length) tabelas.push({
+    titulo: `Notas de empenho selecionadas (${e.empenhos.length})`, head: ['NE', 'Data', 'Fornecedor', 'Rubrica / categoria', 'Valor'],
+    body: e.empenhos.map(x => [x.ne, br(x.data), x.fornecedor, x.classe, brl(x.valor)]), direita: [4], larguras: [44, 18, 62, 36, 26],
+    total: ['Total', '', '', '', brl(e.empenhos.reduce((t, x) => t + x.valor, 0))],
   });
   return {
     titulo: `Gastos da BNIC — exercício ${e.ano}`, arquivo: `gastos_bnic_${e.ano}_${e.periodo.de}_${e.periodo.ate}.pdf`, orientacao: 'p',
     linhas: [`Posição em ${br(e.hoje)} · período ${rotulo}${e.statusProposta ? ` · proposta ${e.statusProposta.toLowerCase()}` : ''}`,
+      ...(e.selecao ? [e.selecao] : []),
       'O previsto é do exercício inteiro; o empenhado, o recebido e o consumo da base são do período.'],
     cartoes: [
       [`Previsto em ${e.ano}`, brl(t.previsto)], [`Empenhado (${rotulo})`, brl(t.empenhado)],

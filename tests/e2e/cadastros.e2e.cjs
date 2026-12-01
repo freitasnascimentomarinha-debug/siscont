@@ -3055,6 +3055,16 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     const txtG = fs.readFileSync(await pdfG.path(), 'latin1');
     ok(pdfG.suggestedFilename() === 'gastos_bnic_2026_2026-01_2026-12.pdf' && txtG.includes('Gastos da BNIC') && txtG.includes('Previsto, empenhado e recebido por grupo') && txtG.includes('1.600.000,00') && txtG.includes('Limpeza Urbana') && txtG.includes('Total das rubricas'), `PDF dos gastos gerado com grupos, empenhos e fornecedores (${pdfG.suggestedFilename()})`);
     if (SHOTS) fs.copyFileSync(await pdfG.path(), path.join(SHOTS, 'gastos_bnic.pdf'));
+    // imprimir com seleção: desmarca o empenho sem rubrica (energia) e pede a lista das NE
+    await page.getByRole('button', { name: 'Imprimir com seleção' }).click();
+    const selDlg = page.getByTestId('selecao-gastos');
+    await selDlg.waitFor();
+    ok(await selDlg.getByLabel('Energia elétrica').isChecked(), 'a janela de seleção abre com tudo marcado');
+    await selDlg.getByLabel('Energia elétrica').uncheck();
+    await selDlg.getByLabel('Lista das notas de empenho (NE) marcadas, uma a uma').check();
+    const [pdfS] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Gerar PDF da seleção' }).click()]);
+    const txtS = fs.readFileSync(await pdfS.path(), 'latin1');
+    ok(txtS.includes('Relatório com a seleção') && txtS.includes('Notas de empenho selecionadas') && txtS.includes('2026NE000001') && !txtS.includes('Empenhos sem rubrica') && !txtS.includes('2026NE000003'), 'PDF da seleção: só o que foi marcado (sem a energia), com a lista das NE');
     // resumo no Painel do Encarregado, com o mesmo número, e atalho para a página
     await page.getByRole('button', { name: 'Painel do Encarregado' }).first().click();
     await page.getByRole('heading', { name: 'Painel do Encarregado' }).waitFor();
