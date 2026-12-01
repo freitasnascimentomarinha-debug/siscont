@@ -35,6 +35,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const [soDivida, setSoDivida] = useState(false);   // cartão "Dívida em aberto": só as OM que têm dívida (sem as que só têm crédito)
   // contestadas: ficam fora da dívida, em coluna à parte; o cartão "Em contestação" liga/desliga só as OM que têm fatura contestada
   const [soContest, setSoContest] = useState(false);
+  const [verContest, setVerContest] = useState(false);   // contestadas só aparecem (linhas + coluna Contestado) quando você pede
   const [filtroFat, setFiltroFat] = useState<string | undefined>(undefined); // 'vencidas' | 'aVencer' | faixa de atraso
   const [soComCredito, setSoComCredito] = useState(false);
   const [soSobra, setSoSobra] = useState(false);
@@ -56,15 +57,18 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, omId: d.omId ?? null, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
     baixas.map(b => ({ documentId: b.documentId, invoiceId: b.invoiceId, amount: b.amount })),
     invoices.map(i => ({ id: i.id, invoiceNumber: i.invoiceNumber, omId: i.omId ?? null, client: i.client, isCanceled: i.isCanceled })), oms), [docs, baixas, invoices, oms]);
+  const mostrarContest = verContest || soContest;
+  const faturasVisiveis = useMemo(() => (mostrarContest ? faturas : faturas.filter(f => !f.contestada)), [mostrarContest, faturas]);
   const creditosVisiveis = useMemo(() => (verCreditos ? creditos : []), [verCreditos, creditos]);
-  const mapa = useMemo(() => montarMapa(faturas, creditosVisiveis, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito: verCreditos && soComCredito, soSobra: verCreditos && soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditosVisiveis, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, verCreditos, escolhidas, filtroFat, soContest, foco]);
+  const mapa = useMemo(() => montarMapa(faturasVisiveis, creditosVisiveis, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito: verCreditos && soComCredito, soSobra: verCreditos && soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturasVisiveis, creditosVisiveis, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, verCreditos, escolhidas, filtroFat, soContest, foco]);
   const contestadas = useMemo(() => faturas.filter(f => f.contestada), [faturas]);
+  const totalContest = contestadas.reduce((x, f) => x + f.saldo, 0);
   // lista para escolher: todas as OM que têm algo no mapa (com os outros filtros, menos a escolha de OM)
-  const todasOM = useMemo(() => clientesDoMapa(montarMapa(faturas, creditosVisiveis, oms, { hoje, ordem: 'nome', contestadas: 'separar' })), [faturas, creditosVisiveis, oms, hoje]);
+  const todasOM = useMemo(() => clientesDoMapa(montarMapa(faturasVisiveis, creditosVisiveis, oms, { hoje, ordem: 'nome', contestadas: 'separar' })), [faturasVisiveis, creditosVisiveis, oms, hoje]);
   const qOM = buscaOM.trim().toLowerCase();
   const visiveisOM = todasOM.filter(c => !qOM || `${c.nome} ${c.comando} ${c.setor}`.toLowerCase().includes(qOM));
   const alternarOM = (nome: string) => setEscolhidas(prev => { const n = new Set(prev); n.has(nome) ? n.delete(nome) : n.add(nome); return n; });
-  const limparCartoes = () => { setVerCreditos(true); setFiltroFat(undefined); setSoDivida(false); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); };
+  const limparCartoes = () => { setVerCreditos(true); setFiltroFat(undefined); setSoDivida(false); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); setVerContest(false); };
   const alternarFat = (v: string) => setFiltroFat(x => (x === v ? undefined : v));
   const ROTULO_FAT: Record<string, string> = { vencidas: 'Só faturas vencidas', aVencer: 'Só faturas a vencer', 'A vencer': 'Só faturas a vencer' };
 
@@ -95,7 +99,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   };
 
   const exportarExcel = () => {
-    const ws = XLSX.utils.aoa_to_sheet(linhasMapa(mapa, !verCreditos));
+    const ws = XLSX.utils.aoa_to_sheet(linhasMapa(mapa, !verCreditos, !mostrarContest));
     ws['!cols'] = [14, 44, 50, 9, 16, 16, 16, 20, 18, 18, 18].map(w => ({ wch: w }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Mapa analítico');
     XLSX.writeFile(wb, `mapa_analitico${arquivoPublico(publico)}_${hoje}.xlsx`);
@@ -113,14 +117,14 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     if (foco.om) f.push(`OM ${foco.om}`);
     if (busca.trim()) f.push(`busca "${busca.trim()}"`);
     if (soContest) f.push('só OM com fatura contestada');
-    f.push('faturas contestadas fora da dívida (coluna Contestado)');
+    f.push(mostrarContest ? 'faturas contestadas mostradas à parte (fora da dívida)' : 'sem faturas contestadas');
     return f.join(' · ');
   };
   const exportarPdf = () => {
     pdfArvore(mapa, {
       titulo: `Mapa Analítico de Contas — posição líquida por setor, comando e OM${sufixoPublico(publico)}`,
       linhas: [`Posição em ${dataBR(hoje)}`],
-      semCredito: !verCreditos,
+      semCredito: !verCreditos, semContestado: !mostrarContest,
     }).save(`mapa_analitico${arquivoPublico(publico)}_${hoje}.pdf`);
   };
 
@@ -162,11 +166,11 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           <td className={`px-2 py-2 text-right tabular-nums whitespace-nowrap ${n.vencido > 0.005 ? 'text-red-700' : 'text-slate-400'}`}>{vazio(n.vencido)}</td>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{vazio(n.aVencer)}</td>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{vazio(n.divida)}</td>
-          <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">
+          {mostrarContest && <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">
             {n.contestado > 0.005
               ? <button type="button" className="text-amber-700 font-semibold underline decoration-dotted hover:text-amber-900" title={`${n.qtdContestadas} fatura(s) contestada(s): fora da dívida. Clique para ver.`} onClick={e => { e.stopPropagation(); setDetalhe({ titulo: `Faturas contestadas — ${n.nome}`, faturas: contestadasDe(n, setor || '', comando || '') }); }}>{brl(n.contestado)}</button>
               : <span className="text-slate-300">—</span>}
-          </td>
+          </td>}
           {verCreditos && <>
           <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap text-green-700">{vazio(n.credito)}</td>
           <td className={`px-2 py-2 text-right tabular-nums whitespace-nowrap font-bold ${n.liquido > 0.005 ? 'text-red-700' : 'text-slate-400'}`}>
@@ -183,10 +187,10 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span>{f.contestada && <span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1">contestada</span>}</td>
               <td></td>
               <td className={`px-2 py-1 text-right ${f.atraso ? 'text-red-700' : 'text-slate-400'}`} colSpan={2}>{dataBR(f.vencimento)}{f.atraso ? ` · ${f.atraso} dias` : ''}</td>
-              <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(f.saldo)}</td><td></td>{verCreditos && <><td></td><td></td></>}
+              <td className="px-2 py-1 text-right tabular-nums whitespace-nowrap">{brl(f.saldo)}</td>{mostrarContest && <td></td>}{verCreditos && <><td></td><td></td></>}
             </tr>
           ))}
-          {(n.contestadas || []).map(f => (
+          {mostrarContest && (n.contestadas || []).map(f => (
             <tr key={f.id} className="bg-amber-50/60 text-xs text-slate-500 border-l-4 border-l-amber-300" data-testid="fatura-contestada">
               <td className="py-1 pl-24 pr-2"><span className="font-mono text-slate-700">{f.numero}</span> <span className="text-slate-400">({f.tipo})</span><span className="ml-1 text-[10px] bg-amber-100 text-amber-800 rounded px-1" title="Em contestação: fora da dívida e do a pagar">contestada</span></td>
               <td></td>
@@ -219,7 +223,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
         <Cartao rotulo="A vencer" valor={brl(t.aVencer)} dica="Clique para deixar na árvore só as faturas a vencer" ativo={filtroFat === 'aVencer'} onClick={() => alternarFat('aVencer')} />
         {verCreditos && <Cartao rotulo="Crédito que abate a dívida" valor={brl(t.credito - t.sobra)} tom="ok" dica="Saldo de ALTCRED/GRU que ainda NÃO foi lançado em nenhuma fatura e que reduz a dívida da própria OM. Clique para deixar na árvore só as OM que têm crédito" ativo={soComCredito} onClick={() => setSoComCredito(v => !v)} />}
         {verCreditos && <Cartao rotulo="Crédito que sobra" valor={brl(t.sobra)} tom="ok" dica="Clique para deixar na árvore só as OM com crédito maior que a dívida" ativo={soSobra} onClick={() => setSoSobra(v => !v)} />}
-        <Cartao rotulo="Em contestação" valor={brl(t.contestado)} tom={t.contestado > 0 ? 'alerta' : 'normal'} dica={`${t.qtdContestadas} fatura(s) contestada(s): ficam FORA da dívida e do a pagar, na coluna Contestado. Clique para deixar na árvore só as OM que têm fatura contestada.`} ativo={soContest} onClick={() => setSoContest(v => !v)} />
+        <Cartao rotulo="Em contestação" valor={brl(totalContest)} tom={totalContest > 0 ? 'alerta' : 'normal'} dica={`${contestadas.length} fatura(s) contestada(s): ficam FORA da dívida e do a pagar e só aparecem se você pedir. Clique para ver só as OM que têm fatura contestada.`} ativo={soContest} onClick={() => setSoContest(v => !v)} />
         {verCreditos && <Cartao rotulo="A pagar (líquido)" valor={brl(t.liquido)} tom="destaque" dica="Dívida menos o crédito de cada OM. Clique para deixar na árvore só as OM com valor a pagar" ativo={soComValor} onClick={() => setSoComValor(v => !v)} />}
       </div>
 
@@ -247,9 +251,15 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
                   className={`px-3 py-1.5 border-r last:border-r-0 border-slate-300 ${verCreditos === v ? 'bg-primary-600 text-white font-semibold' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>{r}</button>
               ))}
             </div></fieldset>
-          <span className="text-xs text-slate-500 max-w-xs pb-1">As contestadas ficam <b>fora da dívida</b>, na coluna Contestado.</span>
+          <fieldset data-testid="filtro-contestadas"><legend className="text-[10px] uppercase font-semibold text-slate-400 mb-0.5">Contestadas</legend>
+            <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-sm" role="group" aria-label="Mostrar ou ocultar faturas contestadas">
+              {([[false, 'Ocultar'], [true, 'Mostrar']] as [boolean, string][]).map(([v, r]) => (
+                <button key={r} type="button" aria-pressed={mostrarContest === v} onClick={() => { setVerContest(v); if (!v) setSoContest(false); }}
+                  className={`px-3 py-1.5 border-r last:border-r-0 border-slate-300 ${mostrarContest === v ? 'bg-primary-600 text-white font-semibold' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>{r}</button>
+              ))}
+            </div></fieldset>
         </div>
-        {!(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest) && <p className="text-xs text-slate-500">Nenhum filtro ligado: todas as OM com dívida ou crédito.</p>}
+        {!(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest || verContest) && <p className="text-xs text-slate-500">Nenhum filtro ligado: todas as OM com dívida ou crédito.</p>}
       </div>
 
       {painelOM && (
@@ -276,11 +286,12 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           </div>
         </section>
       )}
-      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest || !verCreditos) && (
+      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest || verContest || !verCreditos) && (
         <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Filtros do mapa">
           <span className="text-slate-500">Mostrando só:</span>
           {escolhidas.size > 0 && <button type="button" onClick={() => setEscolhidas(new Set())} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Mostrar todas as OM de novo">{escolhidas.size} OM escolhida(s) <X size={11} /></button>}
           {filtroFat && <button type="button" onClick={() => setFiltroFat(undefined)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">{ROTULO_FAT[filtroFat] || `Faturas com ${filtroFat} de atraso`}<X size={12} /></button>}
+          {verContest && !soContest && <button type="button" onClick={() => setVerContest(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Ocultar as contestadas">com contestadas <X size={12} /></button>}
           {!verCreditos && <button type="button" onClick={() => setVerCreditos(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Mostrar os créditos de novo">sem créditos <X size={12} /></button>}
           {soDivida && <button type="button" onClick={() => setSoDivida(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">só OM com dívida <X size={12} /></button>}
           {soComValor && <button type="button" onClick={() => setSoComValor(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com valor a pagar <X size={12} /></button>}
@@ -317,18 +328,18 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <tr>
                 <th className="px-3 py-3 text-left">Setor › Comando › OM</th>
                 <th className="px-2 py-3 text-right">Faturas</th><th className="px-2 py-3 text-right">Vencido</th><th className="px-2 py-3 text-right">A vencer</th>
-                <th className="px-2 py-3 text-right">Dívida</th><th className="px-2 py-3 text-right" title="Faturas em contestação: fora da dívida e do a pagar">Contestado</th>{verCreditos && <><th className="px-2 py-3 text-right">Crédito</th><th className="px-2 py-3 text-right">A pagar</th></>}
+                <th className="px-2 py-3 text-right">Dívida</th>{mostrarContest && <th className="px-2 py-3 text-right" title="Faturas em contestação: fora da dívida e do a pagar">Contestado</th>}{verCreditos && <><th className="px-2 py-3 text-right">Crédito</th><th className="px-2 py-3 text-right">A pagar</th></>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {mapa.setores.map(s => <Linha key={s.id} n={s} />)}
-              {!mapa.setores.length && <tr><td colSpan={verCreditos ? 8 : 6} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
+              {!mapa.setores.length && <tr><td colSpan={5 + (mostrarContest ? 1 : 0) + (verCreditos ? 2 : 0)} className="text-center py-8 text-slate-500">{filtrado ? 'Nada com esses filtros.' : 'Nenhuma pendência encontrada.'}</td></tr>}
             </tbody>
             <tfoot className="bg-slate-800 text-white font-bold">
               <tr>
                 <td className="px-3 py-3 uppercase">{verCreditos ? 'Total a pagar (líquido)' : 'Total em aberto'}</td>
                 <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{t.qtd}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.vencido)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.aVencer)}</td>
-                <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.divida)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-amber-200">{vazio(t.contestado)}</td>{verCreditos && <><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.credito)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-lg">{brl(t.liquido)}</td></>}
+                <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.divida)}</td>{mostrarContest && <td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-amber-200">{vazio(t.contestado)}</td>}{verCreditos && <><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap">{vazio(t.credito)}</td><td className="px-2 py-3 text-right tabular-nums whitespace-nowrap text-lg">{brl(t.liquido)}</td></>}
               </tr>
             </tfoot>
           </table>

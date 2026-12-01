@@ -1264,6 +1264,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await vencido.getAttribute('aria-pressed') === 'true', 'cartão "Vencido" fica ligado (destacado)');
     await page.getByText('40030-TC-08-2026-001-0').first().waitFor();
     ok(await page.getByText('40030-EL-08-2026-001-0').count() === 0, 'clicar em "Vencido" deixa na árvore só as faturas vencidas');
+    ok(await page.getByTestId('fatura-contestada').count() === 0, 'contestadas ficam ocultas enquanto você não pede');
+    await page.getByRole('group', { name: 'Mostrar ou ocultar faturas contestadas' }).getByRole('button', { name: 'Mostrar' }).click();
     ok(await page.getByTestId('fatura-contestada').count() === 1, 'a fatura vencida contestada aparece dentro da OM, marcada "contestada" (fora da dívida)');
     ok(await page.getByLabel('Filtros do mapa').getByText(/Só faturas vencidas/).isVisible(), 'etiqueta mostra o filtro ligado');
     if (SHOTS) { await page.waitForTimeout(1200); await page.screenshot({ path: path.join(SHOTS, 'mapa-vencidas.png'), fullPage: true }); }
@@ -1274,6 +1276,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/^mapa_analitico_\d{4}-\d{2}-\d{2}\.pdf$/.test(pdf.suggestedFilename()), 'PDF do mapa gerado');
     ok(conteudo.includes('40030-TC-08-2026-001-0') && !conteudo.includes('40030-EL-08-2026-001-0') && conteudo.includes('41000-TC-05-2026-001-0') && /CONTESTADA/.test(conteudo) && conteudo.includes('Contestado'), 'PDF imprime só o filtro: a vencida e a contestada (marcada, na coluna Contestado), sem a fatura a vencer');
     ok(conteudo.includes('40030 - Diretoria Industrial da Marinha') && conteudo.includes('G1.2026.AC.00001'), 'PDF no formato da árvore: comando, OM, fatura e ALTCRED');
+    await page.getByRole('group', { name: 'Mostrar ou ocultar faturas contestadas' }).getByRole('button', { name: 'Ocultar' }).click();
     // cartão "Em contestação": só as OM que têm fatura contestada
     const cartaoContest = page.getByRole('button', { name: /^Em contestação/ });
     await cartaoContest.click();
@@ -1288,7 +1291,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await vencido.click();
     await page.getByText('40030-EL-08-2026-001-0').first().waitFor();
     ok(await vencido.getAttribute('aria-pressed') === 'false', 'clicar de novo em "Vencido" desliga o filtro');
-    const aVencer = page.getByRole('button', { name: /^A vencer/ });
+    const aVencer = page.locator('button[title]').filter({ hasText: /^A vencer/ }).first();
     await aVencer.click();
     await page.getByText('40030-TC-08-2026-001-0').first().waitFor({ state: 'detached' });
     ok(await page.getByText('40030-EL-08-2026-001-0').first().isVisible(), '"A vencer" deixa na árvore só as faturas a vencer');

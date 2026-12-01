@@ -158,11 +158,11 @@ export const idsDoMapa = (m: MapaAnalitico, ate: 'setor' | 'comando' | 'cliente'
 };
 
 export const CAB_MAPA = ['Setor', 'Comando', 'Cliente (OM)', 'Faturas', 'Vencido', 'A vencer', 'Dívida', 'Contestado (fora da dívida)', 'Crédito disponível', 'A pagar (líquido)', 'Crédito que sobra'];
-export function linhasMapa(m: MapaAnalitico, semCredito = false): any[][] {
+export function linhasMapa(m: MapaAnalitico, semCredito = false, semContestado = false): any[][] {
   const out: any[][] = [CAB_MAPA];
   m.setores.forEach(s => s.filhos.forEach(c => c.filhos.forEach(x => out.push([s.nome, c.nome, x.nome, x.qtd, x.vencido, x.aVencer, x.divida, x.contestado, x.credito, x.liquido, x.sobra]))));
   out.push(['TOTAL', '', '', m.total.qtd, m.total.vencido, m.total.aVencer, m.total.divida, m.total.contestado, m.total.credito, m.total.liquido, m.total.sobra]);
-  return semCredito ? out.map(l => l.slice(0, 8)) : out;
+  return out.map(l => l.filter((_, i) => !(semCredito && i >= 8) && !(semContestado && i === 7)));
 }
 
 

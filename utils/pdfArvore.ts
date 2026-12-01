@@ -21,6 +21,8 @@ export interface OpcoesPdfArvore {
   subtitulo?: string;
   /** créditos ocultos: tira as colunas Crédito e A pagar (a árvore fica só com as faturas) */
   semCredito?: boolean;
+  /** contestadas ocultas: tira a coluna Contestado */
+  semContestado?: boolean;
 }
 
 function notaFinal(doc: jsPDF, nota: string | undefined, larg: number): number {
@@ -41,7 +43,7 @@ export function pdfArvore(mapa: MapaAnalitico, o: OpcoesPdfArvore): jsPDF {
   const niveis: NivelPdf[] = linhas.map(l => l.nivel);
   const recuo: Record<NivelPdf, number> = { setor: 2, comando: 6, cliente: 10, fatura: 15, credito: 15 };
   const t = mapa.total;
-  const corta = <T>(c: T[]): T[] => (o.semCredito ? c.slice(0, 8) : c);
+  const corta = <T>(c: T[]): T[] => c.filter((_, i) => !(o.semCredito && i >= 8) && !(o.semContestado && i === 7));
   tabelaPdf(doc, {
     startY: y + 1, head: [corta(CAB_PDF_ARVORE)], body: linhas.map(l => corta(l.celulas)),
     foot: [corta([o.rotuloTotal || (o.semCredito ? 'TOTAL EM ABERTO' : 'TOTAL A PAGAR (LÍQUIDO)'), '', '', String(t.qtd), vazio(t.vencido), vazio(t.aVencer), vazio(t.divida), vazio(t.contestado), vazio(t.credito), brl(t.liquido)])],
