@@ -47,6 +47,8 @@ export interface OpcoesMapa {
   soContestadas?: boolean;
   /** só OM que têm crédito / que têm crédito sobrando */
   soComCredito?: boolean; soSobra?: boolean;
+  /** só OM que têm dívida (fatura com saldo a pagar): tira as que só têm crédito */
+  soDivida?: boolean;
 }
 
 const zero = (): Totais => ({ qtd: 0, divida: 0, vencido: 0, aVencer: 0, credito: 0, liquido: 0, sobra: 0, contestado: 0, qtdContestadas: 0 });
@@ -121,6 +123,7 @@ export function montarMapa(faturas: FaturaMapa[], creditos: CreditoMapa[], oms: 
   };
   let clientes = lista.map(a => ({ a, n: clienteNo(a) }));
   if (o.soComValor) clientes = clientes.filter(x => x.n.liquido > 0.005);
+  if (o.soDivida) clientes = clientes.filter(x => x.n.divida > 0.005);
   if (o.soVencido) clientes = clientes.filter(x => x.n.vencido > 0.005);
   if (o.soComCredito) clientes = clientes.filter(x => x.n.credito > 0.005);
   if (o.soSobra) clientes = clientes.filter(x => x.n.sobra > 0.005);

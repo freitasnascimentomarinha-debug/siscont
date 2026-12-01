@@ -20,6 +20,15 @@ describe('mapa analítico', () => {
     expect(m.setores[0].filhos[0].nome).toBe('40030 - Diretoria Industrial da Marinha'); // comando do cadastro
     expect(cli).toMatchObject({ divida: 1000, credito: 400, liquido: 600, sobra: 0 });
   });
+  it('"só dívida" (cartão Dívida em aberto) tira as OM que só têm crédito, e os totais acompanham', () => {
+    const fs = [f('1', 'a', 'Diretoria Industrial da Marinha', 1000, '2026-10-01')];
+    const cs = [cr('1', 'Arsenal de Marinha do Rio de Janeiro', 5000), cr('2', 'Diretoria Industrial da Marinha', 300)];
+    const todas = montarMapa(fs, cs, oms, { hoje });
+    expect(clientesDoMapa(todas).map(c => c.nome).sort()).toEqual(['Arsenal de Marinha do Rio de Janeiro', 'Diretoria Industrial da Marinha']);
+    const soDivida = montarMapa(fs, cs, oms, { hoje, soDivida: true });
+    expect(clientesDoMapa(soDivida).map(c => c.nome)).toEqual(['Diretoria Industrial da Marinha']);
+    expect(soDivida.total).toMatchObject({ divida: 1000, credito: 300, sobra: 0 });   // o crédito do Arsenal saiu do total
+  });
   it('escolher várias OM à mão: o mapa e os totais mostram só elas (vazio = todas)', () => {
     const fs = [f('1', 'a', 'Diretoria Industrial da Marinha', 1000, '2026-10-01'), f('2', 'b', 'Arsenal de Marinha do Rio de Janeiro', 500, '2026-10-01'), f('3', 'c', 'Comando Alfa', 200, '2026-12-01')];
     const todas = montarMapa(fs, [], oms, { hoje });

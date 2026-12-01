@@ -1233,6 +1233,11 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('button', { name: 'limpar escolha (mostrar todas)' }).click();
     ok(/R\$ 5\.000,00/.test(await cartao('Crédito que sobra')), 'limpar a escolha volta a mostrar todas as OM');
     await page.getByRole('button', { name: 'fechar', exact: true }).click();
+    // cartão "Dívida em aberto": só as OM que têm dívida (OM só com crédito saem da árvore e dos totais)
+    await page.locator('button[title]').filter({ hasText: 'Dívida em aberto' }).first().click();
+    ok(/R\$ 0,00/.test(await cartao('Crédito que sobra')) && await page.getByText('só OM com dívida').isVisible(), 'cartão "Dívida em aberto" tira a OM que só tem crédito (Arsenal) e liga o filtro');
+    await page.locator('button[title]').filter({ hasText: 'Dívida em aberto' }).first().click();
+    ok(/R\$ 5\.000,00/.test(await cartao('Crédito que sobra')), 'clicar de novo mostra todas as OM');
     // estrutura: o comando é o do cadastro e o crédito está junto da dívida da mesma OM
     await page.getByRole('button', { name: 'expandir tudo' }).click();
     ok(await page.getByText('40030 - Diretoria Industrial da Marinha').first().isVisible(), 'comando mostrado é o do cadastro (código - nome), não o texto digitado');

@@ -32,6 +32,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const [busca, setBusca] = useState('');
   const [ordem, setOrdem] = useState<OrdemMapa>('liquido');
   const [soComValor, setSoComValor] = useState(false);
+  const [soDivida, setSoDivida] = useState(false);   // cartão "Dívida em aberto": só as OM que têm dívida (sem as que só têm crédito)
   // contestadas: ficam fora da dívida, em coluna à parte; o cartão "Em contestação" liga/desliga só as OM que têm fatura contestada
   const [soContest, setSoContest] = useState(false);
   const [filtroFat, setFiltroFat] = useState<string | undefined>(undefined); // 'vencidas' | 'aVencer' | faixa de atraso
@@ -54,14 +55,14 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
     docs.filter(d => d.availableValue > 0.005).map(d => ({ id: d.id, client: d.client, sector: d.sector, command: d.command, numero: d.documentNumber, availableValue: d.availableValue })),
     baixas.map(b => ({ documentId: b.documentId, invoiceId: b.invoiceId, amount: b.amount })),
     invoices.map(i => ({ id: i.id, invoiceNumber: i.invoiceNumber, omId: i.omId ?? null, client: i.client, isCanceled: i.isCanceled })), oms), [docs, baixas, invoices, oms]);
-  const mapa = useMemo(() => montarMapa(faturas, creditos, oms, { hoje, ordem, busca, soComValor, soComCredito, soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditos, oms, hoje, ordem, busca, soComValor, soComCredito, soSobra, escolhidas, filtroFat, soContest, foco]);
+  const mapa = useMemo(() => montarMapa(faturas, creditos, oms, { hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, faturas: filtroFat, contestadas: 'separar', soContestadas: soContest, oms: [...escolhidas], ...foco }), [faturas, creditos, oms, hoje, ordem, busca, soComValor, soDivida, soComCredito, soSobra, escolhidas, filtroFat, soContest, foco]);
   const contestadas = useMemo(() => faturas.filter(f => f.contestada), [faturas]);
   // lista para escolher: todas as OM que têm algo no mapa (com os outros filtros, menos a escolha de OM)
   const todasOM = useMemo(() => clientesDoMapa(montarMapa(faturas, creditos, oms, { hoje, ordem: 'nome', contestadas: 'separar' })), [faturas, creditos, oms, hoje]);
   const qOM = buscaOM.trim().toLowerCase();
   const visiveisOM = todasOM.filter(c => !qOM || `${c.nome} ${c.comando} ${c.setor}`.toLowerCase().includes(qOM));
   const alternarOM = (nome: string) => setEscolhidas(prev => { const n = new Set(prev); n.has(nome) ? n.delete(nome) : n.add(nome); return n; });
-  const limparCartoes = () => { setFiltroFat(undefined); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); };
+  const limparCartoes = () => { setFiltroFat(undefined); setSoDivida(false); setSoComValor(false); setSoComCredito(false); setSoSobra(false); setSoContest(false); };
   const alternarFat = (v: string) => setFiltroFat(x => (x === v ? undefined : v));
   const ROTULO_FAT: Record<string, string> = { vencidas: 'Só faturas vencidas', aVencer: 'Só faturas a vencer', 'A vencer': 'Só faturas a vencer' };
 
@@ -71,7 +72,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const t = mapa.total;
   const clientes = useMemo(() => clientesDoMapa(mapa), [mapa]);
   const semCadastro = clientes.filter(x => x.semCadastro).length;
-  const filtrado = !!(escolhidas.size || busca.trim() || soComValor || soComCredito || soSobra || filtroFat || foco.setor || foco.om);
+  const filtrado = !!(escolhidas.size || busca.trim() || soComValor || soDivida || soComCredito || soSobra || filtroFat || foco.setor || foco.om);
 
   // ---------------------------------------------------------------- janelas de detalhe
   const abrir = (d: Detalhe) => { setBuscaLista(''); setDetalhe(d); };
@@ -101,6 +102,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
   const descricaoFiltros = () => {
     const f: string[] = [];
     if (filtroFat) f.push(ROTULO_FAT[filtroFat] || `faturas com ${filtroFat} de atraso`);
+    if (soDivida) f.push('só OM com dívida');
     if (soComValor) f.push('OM com valor a pagar');
     if (soComCredito) f.push('OM com crédito');
     if (soSobra) f.push('OM com crédito que sobra');
@@ -211,7 +213,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
-        <Cartao rotulo="Dívida em aberto" valor={brl(t.divida)} dica={`${t.qtd} fatura(s) com saldo a pagar. Clique para tirar os filtros dos cartões.`} ativo={!filtroFat && !soComValor && !soComCredito && !soSobra} onClick={limparCartoes} />
+        <Cartao rotulo="Dívida em aberto" valor={brl(t.divida)} dica={`${t.qtd} fatura(s) com saldo a pagar. Clique para deixar na árvore só as OM que têm dívida (as que só têm crédito saem); clique de novo para mostrar todas.`} ativo={soDivida} onClick={() => setSoDivida(v => !v)} />
         <Cartao rotulo="Vencido" valor={brl(t.vencido)} tom={t.vencido > 0 ? 'alerta' : 'normal'} dica="Clique para deixar na árvore só as faturas vencidas" ativo={filtroFat === 'vencidas'} onClick={() => alternarFat('vencidas')} />
         <Cartao rotulo="A vencer" valor={brl(t.aVencer)} dica="Clique para deixar na árvore só as faturas a vencer" ativo={filtroFat === 'aVencer'} onClick={() => alternarFat('aVencer')} />
         <Cartao rotulo="Crédito que abate a dívida" valor={brl(t.credito - t.sobra)} tom="ok" dica="Saldo de ALTCRED/GRU que ainda NÃO foi lançado em nenhuma fatura e que reduz a dívida da própria OM. Clique para deixar na árvore só as OM que têm crédito" ativo={soComCredito} onClick={() => setSoComCredito(v => !v)} />
@@ -236,7 +238,7 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
               <span className="text-xs text-slate-500 max-w-md">Vencidas, a vencer, crédito, a pagar e <b>em contestação</b>: use os <b>cartões</b> acima. As contestadas ficam <b>fora da dívida</b>, na coluna Contestado.</span>
             </div></fieldset>
         </div>
-        {!(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soComCredito || soSobra || soContest) && <p className="text-xs text-slate-500">Nenhum filtro ligado: todas as OM com dívida ou crédito.</p>}
+        {!(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest) && <p className="text-xs text-slate-500">Nenhum filtro ligado: todas as OM com dívida ou crédito.</p>}
       </div>
 
       {painelOM && (
@@ -263,11 +265,12 @@ export const MapaAnaliticoTab: React.FC<{ invoices: Invoice[]; docs: ReceivedDoc
           </div>
         </section>
       )}
-      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soComCredito || soSobra || soContest) && (
+      {(escolhidas.size > 0 || foco.setor || foco.om || filtroFat || soComValor || soDivida || soComCredito || soSobra || soContest) && (
         <div className="flex flex-wrap items-center gap-2 text-sm" aria-label="Filtros do mapa">
           <span className="text-slate-500">Mostrando só:</span>
           {escolhidas.size > 0 && <button type="button" onClick={() => setEscolhidas(new Set())} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Mostrar todas as OM de novo">{escolhidas.size} OM escolhida(s) <X size={11} /></button>}
           {filtroFat && <button type="button" onClick={() => setFiltroFat(undefined)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">{ROTULO_FAT[filtroFat] || `Faturas com ${filtroFat} de atraso`}<X size={12} /></button>}
+          {soDivida && <button type="button" onClick={() => setSoDivida(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">só OM com dívida <X size={12} /></button>}
           {soComValor && <button type="button" onClick={() => setSoComValor(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com valor a pagar <X size={12} /></button>}
           {soComCredito && <button type="button" onClick={() => setSoComCredito(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com crédito <X size={12} /></button>}
           {soContest && <button type="button" onClick={() => setSoContest(false)} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-primary-50 text-primary-800 border border-primary-200 text-xs" title="Remover este filtro">OM com fatura contestada ×</button>}
