@@ -1873,7 +1873,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('button', { name: 'Salvar Lançamento' }).click();
     await page.getByText('Saída salva.').waitFor();
     const ne = db.cash_flow_exits.find(e => e.document_number === '740015000012026NE000123');
-    ok(ne && ne.rubrica_numero === 14 && ne.categoria === 'CONDOMINIO' && Number(ne.value) === 50400, 'NE de R$ 50.400,00 gravada na rubrica 14');
+    ok(ne && ne.rubrica_numero === 14 && ne.categoria === 'OUTROS' && Number(ne.value) === 50400, 'NE de R$ 50.400,00 gravada na rubrica 14');
     await page.locator('input[type=file][accept*="xlsx"]').first().setInputFiles(nes);
     const prev = page.getByLabel('Prévia das notas de empenho');
     await prev.waitFor();

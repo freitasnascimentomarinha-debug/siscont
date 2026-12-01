@@ -88,7 +88,7 @@ export const CondominioRubrica: React.FC = () => {
     const emp = new Map<number, number>();
     saidas.filter(s => ativa(s) && s.rubricaNumero && s.date.startsWith(String(ano))).forEach(s => emp.set(s.rubricaNumero!, (emp.get(s.rubricaNumero!) || 0) + s.value));
     const tc = tcRecebida(base, ano);
-    return { tc, ...condominioPorRubrica(rubricas, tc, emp), outrosEmpenhos: saidas.filter(s => ativa(s) && !s.rubricaNumero && categoriaDaSaida(s) === 'CONDOMINIO' && s.date.startsWith(String(ano))).reduce((x, s) => x + s.value, 0) };
+    return { tc, ...condominioPorRubrica(rubricas, tc, emp), outrosEmpenhos: saidas.filter(s => ativa(s) && !s.rubricaNumero && categoriaDaSaida(s) === 'REBOCADORES' && s.date.startsWith(String(ano))).reduce((x, s) => x + s.value, 0) };
   }, [base, saidas, rubricas, ano]);
   if (naoInstalado) return <Aviso009 />;
   const exportar = () => {
@@ -124,7 +124,7 @@ export const CondominioRubrica: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {dados.outrosEmpenhos > 0 && <p className="px-3 py-2 text-xs text-slate-500">Outros empenhos de condomínio/diária/viatura sem rubrica: {brl(dados.outrosEmpenhos)}.</p>}
+          {dados.outrosEmpenhos > 0 && <p className="px-3 py-2 text-xs text-slate-500">Empenhos de rebocadores (sem rubrica): {brl(dados.outrosEmpenhos)}.</p>}
         </div>
       )}
     </div>
@@ -139,7 +139,7 @@ export const Disponivel: React.FC = () => {
     if (!base) return null;
     const docs = base.docs.filter(d => d.documentType !== DocumentType.GRU && !d.pendencia?.trim()).filter(d => (d.exercicio ?? Number(d.date.slice(0, 4))) === ano).map(d => ({ id: d.id, valor: d.totalValue, outros: d.operation === 'OUTROS', finalidade: d.finalidade ?? null }));
     const ent = entradasPorCategoria(docs, baixasComSigla(base));
-    const sai: Record<Categoria, number> = { ENERGIA: 0, AGUA: 0, TELEFONIA: 0, CONDOMINIO: 0, EXPEDIENTE: 0, OUTROS: 0, SEM_INDICACAO: 0 };
+    const sai: Record<Categoria, number> = { ENERGIA: 0, AGUA: 0, TELEFONIA: 0, REBOCADORES: 0, EXPEDIENTE: 0, OUTROS: 0, SEM_INDICACAO: 0 };
     saidas.filter(s => ativa(s) && s.date.startsWith(String(ano))).forEach(s => { const c = categoriaDaSaida(s); sai[c] = Math.round((sai[c] + s.value) * 100) / 100; });
     return { ent, sai };
   }, [base, saidas, ano]);

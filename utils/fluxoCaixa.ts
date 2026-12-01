@@ -7,7 +7,7 @@
 import { CashFlowItem } from '../types';
 
 const ROTULO_CATEGORIA: Record<string, string> = {
-  ENERGIA: 'Energia', AGUA: 'Água e esgoto', TELEFONIA: 'Telefonia', CONDOMINIO: 'Condomínio/diária/viatura', EXPEDIENTE: 'Expediente e limpeza', OUTROS: 'Outros',
+  ENERGIA: 'Energia', AGUA: 'Água e esgoto', TELEFONIA: 'Telefonia', REBOCADORES: 'Rebocadores', EXPEDIENTE: 'Expediente e limpeza', OUTROS: 'Outros',
 };
 export const CLASSES_CATEGORIA = Object.keys(ROTULO_CATEGORIA);
 
@@ -32,7 +32,7 @@ export function etiquetaDaClasse(classe: string, rubricas: { numero: number; des
     const desc = r?.descricao || '';
     return { classe, texto: desc ? `${n} — ${desc.length > 26 ? desc.slice(0, 25) + '…' : desc}` : `Rubrica ${n}`, completo: desc ? `Rubrica ${n} — ${desc}` : `Rubrica ${n}`, cor: 'verde' };
   }
-  const cores: Record<string, CorEtiqueta> = { ENERGIA: 'ambar', AGUA: 'azul', TELEFONIA: 'violeta', CONDOMINIO: 'verde', EXPEDIENTE: 'teal', OUTROS: 'cinza' };
+  const cores: Record<string, CorEtiqueta> = { ENERGIA: 'ambar', AGUA: 'azul', TELEFONIA: 'violeta', REBOCADORES: 'verde', EXPEDIENTE: 'teal', OUTROS: 'cinza' };
   const t = ROTULO_CATEGORIA[classe] || classe;
   return { classe, texto: t, completo: t, cor: cores[classe] || 'cinza' };
 }

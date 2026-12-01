@@ -105,7 +105,7 @@ export function modeloNotasEmpenho(competencia: string): Modelo {
     arquivo: `MODELO_notas_de_empenho_${competencia}.xlsx`, titulo: 'Notas de empenho (saídas do fluxo de caixa)',
     instrucoes: [
       'Uma linha por NE. Nº completo: UG (6) + gestão (5) + ano + NE + número (6), ex.: 740015000012026NE000123.',
-      'RUBRICA: o nº da rubrica da taxa condominial (1 a 33) ou o texto "Água e Esgoto", "Energia", "Telefonia", "Condomínio/diária/viatura".',
+      'RUBRICA: o nº da rubrica da taxa condominial (1 a 33) ou o texto "Água e Esgoto", "Energia", "Telefonia", "Rebocadores".',
       'Linhas de entrada (ALTCRED) são ignoradas: as entradas vêm automaticamente dos recebimentos.',
     ],
     abas: [{ nome: `${MESES[m - 1]}${y}`, larguras: [12, 26, 40, 14, 14, 14, 22, 40], linhas: [

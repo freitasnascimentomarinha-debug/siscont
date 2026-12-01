@@ -233,7 +233,7 @@ export interface ReceivedDocument {
   gruAutenticacao?: string | null;
   gruDataPagamento?: string | null;
   /** ALTCRED de "outros serviços" (operação Outros): categoria do gasto a que se destina (script 041); nula = sem indicação */
-  finalidade?: 'ENERGIA' | 'AGUA' | 'TELEFONIA' | 'CONDOMINIO' | 'EXPEDIENTE' | null;
+  finalidade?: 'ENERGIA' | 'AGUA' | 'TELEFONIA' | 'REBOCADORES' | 'EXPEDIENTE' | null;
   /** ALTCRED em verificação (script 044): o que falta conferir. Enquanto houver texto, o crédito fica FORA do saldo, das baixas e do fluxo de caixa; resolvida = campo vazio. */
   pendencia?: string | null;
 }
