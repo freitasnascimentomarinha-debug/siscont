@@ -38,7 +38,7 @@ export function filtrarGastos(g: ResultadoGastos, sel: SelecaoGastos, fornecedor
   const grupos: GrupoGasto[] = g.grupos.map(gr => {
     const linhas = gr.linhas.filter(l => sel.rubricas.has(l.numero));
     const previsto = r2(linhas.reduce((s, l) => s + l.previsto, 0)), empenhado = r2(linhas.reduce((s, l) => s + l.empenhado, 0)), recebido = r2(linhas.reduce((s, l) => s + l.recebido, 0));
-    return { ...gr, linhas, previsto, empenhado, saldo: r2(previsto - empenhado), execucao: exec(empenhado, previsto), recebido, saldoEmConta: r2(recebido - empenhado), cotaBNIC: r2(linhas.reduce((s, l) => s + l.cotaBNIC, 0)), bnicPagou: r2(linhas.reduce((s, l) => s + l.bnicPagou, 0)) };
+    return { ...gr, linhas, previsto, empenhado, saldo: r2(previsto - empenhado), execucao: exec(empenhado, previsto), recebido, saldoEmConta: r2(recebido - empenhado), cotaBNIC: r2(linhas.reduce((s, l) => s + l.cotaBNIC, 0)), estouro: r2(linhas.reduce((s, l) => s + l.estouro, 0)), inadimplencia: r2(linhas.reduce((s, l) => s + l.inadimplencia, 0)) };
   }).filter(gr => gr.linhas.length > 0);
   const totalPrevisto = r2(grupos.reduce((s, x) => s + x.previsto, 0));
   grupos.forEach(gr => { gr.pctDoPrevisto = totalPrevisto > 0 ? Math.round((gr.previsto / totalPrevisto) * 1000) / 10 : 0; });
@@ -47,7 +47,7 @@ export function filtrarGastos(g: ResultadoGastos, sel: SelecaoGastos, fornecedor
   const recebido = r2(grupos.reduce((s, x) => s + x.recebido, 0));
   return {
     ...g, grupos, semRubrica, fornecedores: fornecedoresDaSelecao,
-    totais: { ...g.totais, previsto: totalPrevisto, empenhado: r2(empRub + empSem), empenhadoRubricas: empRub, empenhadoSemRubrica: empSem, saldo: r2(totalPrevisto - empRub), execucao: exec(empRub, totalPrevisto), qtdEmpenhos, recebido, saldoEmConta: r2(recebido - empRub), cotaBNIC: r2(grupos.reduce((s, x) => s + x.cotaBNIC, 0)), bnicPagou: r2(grupos.reduce((s, x) => s + x.bnicPagou, 0)) },
+    totais: { ...g.totais, previsto: totalPrevisto, empenhado: r2(empRub + empSem), empenhadoRubricas: empRub, empenhadoSemRubrica: empSem, saldo: r2(totalPrevisto - empRub), execucao: exec(empRub, totalPrevisto), qtdEmpenhos, recebido, saldoEmConta: r2(recebido - empRub), cotaBNIC: r2(grupos.reduce((s, x) => s + x.cotaBNIC, 0)), estouro: r2(grupos.reduce((s, x) => s + x.estouro, 0)), inadimplencia: r2(grupos.reduce((s, x) => s + x.inadimplencia, 0)) },
   };
 }
 

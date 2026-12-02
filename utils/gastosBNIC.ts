@@ -46,7 +46,7 @@ export function subgrupoDaRubrica(r: { descricao: string; tipo?: 'TC' | 'OG' }):
 }
 
 // ------------------------------------------------------------------ entradas
-export interface RubricaGasto { numero: number; descricao: string; tipo: 'TC' | 'OG'; vigente: number; /** cota da BNIC (OM emissora) nesta rubrica no rateio: fixa, definida na proposta */ cotaBNIC?: number; /** parcelas líquidas cobradas das OM (base do rateio do recebido) */ omLiquido?: number }
+export interface RubricaGasto { numero: number; descricao: string; tipo: 'TC' | 'OG'; vigente: number; /** cota da BNIC (OM emissora) nesta rubrica no rateio: fixa, definida na proposta */ cotaBNIC?: number; /** taxa das OM nesta rubrica vencida e não paga (a base cobre) */ inadimplencia?: number; /** parcelas líquidas cobradas das OM (base do rateio do recebido) */ omLiquido?: number }
 export interface SaidaGasto { id: string; date: string; value: number; client: string; documentNumber: string; rubricaNumero: number | null; categoria: string | null }
 export interface MedicaoGasto { competencia: string; sigla: string; omId: string; quantidade: number | null; valor: number | null; estimada?: boolean; origem?: string | null }
 
@@ -56,13 +56,13 @@ export const CATEGORIAS_SEM_RUBRICA: Record<string, string> = {
 export const categoriaDe = (s: SaidaGasto) => (s.categoria === 'CONDOMINIO' ? 'OUTROS' : s.categoria && CATEGORIAS_SEM_RUBRICA[s.categoria] ? s.categoria : 'SEM_INDICACAO');
 
 // ------------------------------------------------------------------ saída
-export interface LinhaGasto { numero: number; descricao: string; subgrupo: SubgrupoId; previsto: number; empenhado: number; saldo: number; execucao: number | null; recebido: number; saldoEmConta: number; /** cota fixa da BNIC na rubrica (no ano) */ cotaBNIC: number; /** o que a BNIC pagou do próprio caixa = empenhado − recebido das OM (nunca negativo) */ bnicPagou: number; /** parte desta rubrica no valor cobrado das OM, em % */ pesoRateio: number }
-export interface GrupoGasto { id: SubgrupoId; rotulo: string; cor: string; previsto: number; empenhado: number; saldo: number; execucao: number | null; pctDoPrevisto: number; recebido: number; saldoEmConta: number; cotaBNIC: number; bnicPagou: number; linhas: LinhaGasto[] }
+export interface LinhaGasto { numero: number; descricao: string; subgrupo: SubgrupoId; previsto: number; empenhado: number; saldo: number; execucao: number | null; recebido: number; saldoEmConta: number; /** cota fixa da BNIC na rubrica (no ano) */ cotaBNIC: number; /** empenhado acima do previsto da rubrica (nunca negativo): o que passou do orçado */ estouro: number; /** taxa das OM nesta rubrica vencida e não paga */ inadimplencia: number; /** parte desta rubrica no valor cobrado das OM, em % */ pesoRateio: number }
+export interface GrupoGasto { id: SubgrupoId; rotulo: string; cor: string; previsto: number; empenhado: number; saldo: number; execucao: number | null; pctDoPrevisto: number; recebido: number; saldoEmConta: number; cotaBNIC: number; estouro: number; inadimplencia: number; linhas: LinhaGasto[] }
 export interface SemRubrica { categoria: string; rotulo: string; empenhado: number; qtd: number }
 export interface Fornecedor { chave: string; nome: string; qtd: number; valor: number; rubricas: number[]; categorias: string[]; /** nomes juntados a este fornecedor */ variantes: string[] }
 export interface ResultadoGastos {
   grupos: GrupoGasto[]; semRubrica: SemRubrica[]; fornecedores: Fornecedor[];
-  totais: { previsto: number; empenhado: number; empenhadoRubricas: number; empenhadoSemRubrica: number; saldo: number; execucao: number | null; qtdEmpenhos: number; recebido: number; saldoEmConta: number; rateioDisponivel: boolean; /** cota fixa da BNIC nas rubricas */ cotaBNIC: number; /** o que a BNIC pagou do próprio caixa nas rubricas (empenhado − recebido das OM) */ bnicPagou: number };
+  totais: { previsto: number; empenhado: number; empenhadoRubricas: number; empenhadoSemRubrica: number; saldo: number; execucao: number | null; qtdEmpenhos: number; recebido: number; saldoEmConta: number; rateioDisponivel: boolean; /** cota fixa da BNIC nas rubricas */ cotaBNIC: number; /** empenhado acima do previsto, somado nas rubricas */ estouro: number; /** taxa das OM vencida e não paga, somada nas rubricas */ inadimplencia: number };
   porMes: { mes: string; [grupo: string]: number | string }[];
 }
 
@@ -97,10 +97,10 @@ export function montarGastos(rubricas: RubricaGasto[], saidas: SaidaGasto[], per
     const linhas: LinhaGasto[] = rubricas.filter(r => grupoDe(r) === g.id).sort((a, b) => a.numero - b.numero).map(r => {
       const emp = porRubrica.get(r.numero) || 0;
       const peso = baseRateio > 0 ? ((r.omLiquido || 0) / baseRateio) * 100 : 0, rec = r2((tc * peso) / 100);
-      return { numero: r.numero, descricao: r.descricao, subgrupo: g.id, previsto: r2(r.vigente), empenhado: emp, saldo: r2(r.vigente - emp), execucao: exec(emp, r.vigente), recebido: rec, saldoEmConta: r2(rec - emp), cotaBNIC: r2(r.cotaBNIC || 0), bnicPagou: r2(Math.max(0, emp - rec)), pesoRateio: Math.round(peso * 100) / 100 };
+      return { numero: r.numero, descricao: r.descricao, subgrupo: g.id, previsto: r2(r.vigente), empenhado: emp, saldo: r2(r.vigente - emp), execucao: exec(emp, r.vigente), recebido: rec, saldoEmConta: r2(rec - emp), cotaBNIC: r2(r.cotaBNIC || 0), estouro: r2(Math.max(0, emp - r.vigente)), inadimplencia: r2(r.inadimplencia || 0), pesoRateio: Math.round(peso * 100) / 100 };
     });
     const previsto = r2(linhas.reduce((s, l) => s + l.previsto, 0)), empenhado = r2(linhas.reduce((s, l) => s + l.empenhado, 0)), recebido = r2(linhas.reduce((s, l) => s + l.recebido, 0));
-    return { id: g.id, rotulo: g.rotulo, cor: g.cor, previsto, empenhado, saldo: r2(previsto - empenhado), execucao: exec(empenhado, previsto), pctDoPrevisto: totalPrevisto > 0 ? Math.round((previsto / totalPrevisto) * 1000) / 10 : 0, recebido, saldoEmConta: r2(recebido - empenhado), cotaBNIC: r2(linhas.reduce((s, l) => s + l.cotaBNIC, 0)), bnicPagou: r2(linhas.reduce((s, l) => s + l.bnicPagou, 0)), linhas };
+    return { id: g.id, rotulo: g.rotulo, cor: g.cor, previsto, empenhado, saldo: r2(previsto - empenhado), execucao: exec(empenhado, previsto), pctDoPrevisto: totalPrevisto > 0 ? Math.round((previsto / totalPrevisto) * 1000) / 10 : 0, recebido, saldoEmConta: r2(recebido - empenhado), cotaBNIC: r2(linhas.reduce((s, l) => s + l.cotaBNIC, 0)), estouro: r2(linhas.reduce((s, l) => s + l.estouro, 0)), inadimplencia: r2(linhas.reduce((s, l) => s + l.inadimplencia, 0)), linhas };
   }).filter(g => g.linhas.length > 0);
 
   const empRub = r2(grupos.reduce((s, g) => s + g.empenhado, 0));
@@ -134,7 +134,7 @@ export function montarGastos(rubricas: RubricaGasto[], saidas: SaidaGasto[], per
 
   return {
     grupos, semRubrica: [...semRub.values()].sort((a, b) => b.empenhado - a.empenhado), fornecedores: [...forn.values()].sort((a, b) => b.valor - a.valor), porMes,
-    totais: { previsto: totalPrevisto, empenhado: r2(empRub + empSem), empenhadoRubricas: empRub, empenhadoSemRubrica: empSem, saldo: r2(totalPrevisto - empRub), execucao: exec(empRub, totalPrevisto), qtdEmpenhos: noPeriodo.length, recebido: r2(grupos.reduce((s, g) => s + g.recebido, 0)), saldoEmConta: r2(grupos.reduce((s, g) => s + g.recebido, 0) - empRub), rateioDisponivel: baseRateio > 0, cotaBNIC: r2(grupos.reduce((s, g) => s + g.cotaBNIC, 0)), bnicPagou: r2(grupos.reduce((s, g) => s + g.bnicPagou, 0)) },
+    totais: { previsto: totalPrevisto, empenhado: r2(empRub + empSem), empenhadoRubricas: empRub, empenhadoSemRubrica: empSem, saldo: r2(totalPrevisto - empRub), execucao: exec(empRub, totalPrevisto), qtdEmpenhos: noPeriodo.length, recebido: r2(grupos.reduce((s, g) => s + g.recebido, 0)), saldoEmConta: r2(grupos.reduce((s, g) => s + g.recebido, 0) - empRub), rateioDisponivel: baseRateio > 0, cotaBNIC: r2(grupos.reduce((s, g) => s + g.cotaBNIC, 0)), estouro: r2(grupos.reduce((s, g) => s + g.estouro, 0)), inadimplencia: r2(grupos.reduce((s, g) => s + g.inadimplencia, 0)) },
   };
 }
 

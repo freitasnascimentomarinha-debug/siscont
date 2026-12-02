@@ -3,6 +3,7 @@ import { listarMedicoes } from '../../services/faturamentoService';
 import { cadastroService } from '../../services/cadastroService';
 import { carregarBase, listarSaidas, tcRecebidaNoPeriodo } from '../../services/relatoriosService';
 import { taxaParaGastos } from '../../services/taxaCondominialService';
+import { inadimplenciaPorRubrica } from '../../utils/compiladoBNIC';
 import { FaturaUtilidade, MedicaoGasto, OpcoesGastos, RubricaGasto, SaidaGasto, SubgrupoId, mesesDe, montarGastos, utilidadesDaBase } from '../../utils/gastosBNIC';
 
 type Taxa = Awaited<ReturnType<typeof taxaParaGastos>>;
@@ -41,7 +42,14 @@ export function useGastosBNIC(ano: number, periodo: { de: string; ate: string },
     return () => { vivo = false; };
   }, [de, ate, versao]);
 
-  const rubricas = useMemo<RubricaGasto[]>(() => (taxa?.rubricas || []).map(r => ({ numero: r.numero, descricao: r.descricao, tipo: r.tipo, vigente: r.vigente, omLiquido: r.omLiquido, cotaBNIC: taxa?.quotaPorRubrica?.[r.numero] ?? 0 })), [taxa]);
+  // taxa das OM vencida e não paga, dividida por rubrica pelo proporcional que cada OM paga em cada rubrica (a parcela de cada OM no rateio)
+  const inadimplencia = useMemo(() => {
+    const hoje = new Date().toISOString().slice(0, 10);
+    const venc = (base?.invoices || []).filter(i => !i.isCanceled && i.serviceAcronym === 'TC' && i.yearCompetence === ano && (i.saldoAPagar ?? 0) > 0.005 && i.dueDate && i.dueDate < hoje && !i.contestada)
+      .map(i => ({ omId: i.omId, saldo: i.saldoAPagar ?? 0 }));
+    return inadimplenciaPorRubrica(venc, taxa?.parcelasPorOM);
+  }, [base, ano, taxa]);
+  const rubricas = useMemo<RubricaGasto[]>(() => (taxa?.rubricas || []).map(r => ({ numero: r.numero, descricao: r.descricao, tipo: r.tipo, vigente: r.vigente, omLiquido: r.omLiquido, cotaBNIC: taxa?.quotaPorRubrica?.[r.numero] ?? 0, inadimplencia: Math.round((inadimplencia.porRubrica[r.numero] || 0) * 100) / 100 })), [taxa, inadimplencia]);
   const opcoes = useMemo<OpcoesGastos & { grupos: Record<string, SubgrupoId>; uniao: Record<string, string> }>(() => ({
     grupos: lerJson(taxa, PARAM_GRUPOS) as Record<string, SubgrupoId>, uniao: lerJson(taxa, PARAM_UNIAO) as Record<string, string>,
     tcRecebida: base ? tcRecebidaNoPeriodo(base, de, ate) : 0,
@@ -52,6 +60,8 @@ export function useGastosBNIC(ano: number, periodo: { de: string; ate: string },
     .filter(i => !i.isCanceled && i.serviceAcronym && ['AE', 'EL', 'TL', 'VT', 'RB'].includes(i.serviceAcronym))
     .map(i => ({ competencia: `${i.yearCompetence}-${String(i.monthCompetence).padStart(2, '0')}`, sigla: i.serviceAcronym!, omId: i.omId || i.client, valor: (Number(i.value) || 0) + (Number(i.adjustmentAddition) || 0) - (Number(i.adjustmentDeduction) || 0) })) : undefined, [base]);
   const utilidades = useMemo(() => utilidadesDaBase(medicoes, taxa?.emissora.omId ?? null, periodo, servicos, faturasUtil), [medicoes, taxa, periodo, servicos, faturasUtil]);
+  // o que não deu para dividir por rubrica (OM sem parcela no rateio) vai só para o total
+  const inadimplenciaTC = inadimplencia.semRateio;
   const salvarParametro = async (chave: string, valor: Record<string, unknown>, descricao: string) => { await cadastroService.saveParametro({ chave, valor: JSON.stringify(valor), descricao } as any); };
-  return { taxa, gastos, utilidades, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida: opcoes.tcRecebida || 0, saidasNoAno: saidas.length, salvarParametro, carregando, erro };
+  return { taxa, gastos, utilidades, inadimplenciaTC, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida: opcoes.tcRecebida || 0, saidasNoAno: saidas.length, salvarParametro, carregando, erro };
 }
