@@ -399,6 +399,8 @@ export async function taxaParaGastos(ano: number) {
     rubricas: consolidarRubricas(dados, calc), status: dados.proposta?.status || 'PROPOSTA',
     emissora: { omId: emissora.omId, nome: emissora.nome, participaRateio: emissora.participaRateio },
     quota: linha ? { anual: linha.anual, mensal: linha.mensal, percentual: linha.percentual } : null,
+    /** a cota da OM emissora em cada rubrica (parcela líquida no rateio): é fixa, definida na proposta */
+    quotaPorRubrica: Object.fromEntries((linha?.parcelas || []).map((p: any) => [p.rubrica, p.liquido])) as Record<number, number>,
     aRatear: calc.resultado.total,
     parametros: parametros as { chave: string; valor: string | null }[],
     nomes: Object.fromEntries(dados.oms.map((o: any) => [o.id, o.nome as string])) as Record<string, string>,

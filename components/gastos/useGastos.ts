@@ -41,7 +41,7 @@ export function useGastosBNIC(ano: number, periodo: { de: string; ate: string },
     return () => { vivo = false; };
   }, [de, ate, versao]);
 
-  const rubricas = useMemo<RubricaGasto[]>(() => (taxa?.rubricas || []).map(r => ({ numero: r.numero, descricao: r.descricao, tipo: r.tipo, vigente: r.vigente, omLiquido: r.omLiquido })), [taxa]);
+  const rubricas = useMemo<RubricaGasto[]>(() => (taxa?.rubricas || []).map(r => ({ numero: r.numero, descricao: r.descricao, tipo: r.tipo, vigente: r.vigente, omLiquido: r.omLiquido, cotaBNIC: taxa?.quotaPorRubrica?.[r.numero] ?? 0 })), [taxa]);
   const opcoes = useMemo<OpcoesGastos & { grupos: Record<string, SubgrupoId>; uniao: Record<string, string> }>(() => ({
     grupos: lerJson(taxa, PARAM_GRUPOS) as Record<string, SubgrupoId>, uniao: lerJson(taxa, PARAM_UNIAO) as Record<string, string>,
     tcRecebida: base ? tcRecebidaNoPeriodo(base, de, ate) : 0,

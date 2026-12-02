@@ -16,6 +16,7 @@ import { Kpi, Secao, Vazio, br, brl, compacto, mesBR, qtdBR } from '../component
 import { useAuth } from '../context/AuthContext';
 import { podeEditarDados, veComoAdmin } from '../types';
 import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, categoriaDe, grupoDaRubrica, mesDe, montarGastos } from '../utils/gastosBNIC';
+import { compiladoBNIC } from '../utils/compiladoBNIC';
 import { SelecaoGastos, descricaoDaSelecao, empenhosDaSelecao, filtrarGastos, selecaoCompleta } from '../utils/selecaoGastos';
 import { notify } from '../utils/notify';
 import { baixarRelatorio } from '../utils/pdfRelatorio';
@@ -24,7 +25,7 @@ import { hojeISO } from '../utils/datas';
 
 const COR_SEM = '#94a3b8';
 /** Serviços que a própria base consome e que se espera ver medidos para a BNIC. */
-const UTILIDADES_ESPERADAS = ['AE', 'EL', 'TL', 'GS'];
+const UTILIDADES_ESPERADAS = ['AE', 'EL', 'TL', 'GS', 'CR'];
 const pct = (v: number | null) => (v === null ? '—' : `${v.toLocaleString('pt-BR')}%`);
 type MetricaRubrica = 'previsto' | 'empenhado' | 'recebido';
 const ROTULO_METRICA: Record<MetricaRubrica, string> = { previsto: 'Previsto', empenhado: 'Empenhado', recebido: 'Recebido das OM' };
@@ -94,9 +95,10 @@ export const GastosBNIC: React.FC = () => {
 
   const exportar = () => {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Grupo', 'Rubrica', 'Descrição', `Previsto ${ano}`, `Empenhado ${rotuloPeriodo}`, 'Saldo do previsto', '% executado', 'Recebido das OM (rateio proporcional)', 'Saldo em conta'],
-      ...gastos.grupos.flatMap(g => [[g.rotulo, '', '', g.previsto, g.empenhado, g.saldo, g.execucao === null ? '' : g.execucao / 100, g.recebido, g.saldoEmConta], ...g.linhas.map(l => ['', l.numero, l.descricao, l.previsto, l.empenhado, l.saldo, l.execucao === null ? '' : l.execucao / 100, l.recebido, l.saldoEmConta])]),
-      ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta]]), 'Previsto, empenhado e recebido');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Grupo', 'Rubrica', 'Descrição', `Previsto ${ano}`, `Empenhado ${rotuloPeriodo}`, 'Saldo do previsto', '% executado', 'Recebido das OM (rateio proporcional)', 'Saldo em conta', 'Cota da BNIC (ano)', 'BNIC pagou (empenhado − recebido)'],
+      ...gastos.grupos.flatMap(g => [[g.rotulo, '', '', g.previsto, g.empenhado, g.saldo, g.execucao === null ? '' : g.execucao / 100, g.recebido, g.saldoEmConta, g.cotaBNIC, g.bnicPagou], ...g.linhas.map(l => ['', l.numero, l.descricao, l.previsto, l.empenhado, l.saldo, l.execucao === null ? '' : l.execucao / 100, l.recebido, l.saldoEmConta, l.cotaBNIC, l.bnicPagou])]),
+      ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta, t.cotaBNIC, t.bnicPagou]]), 'Previsto, empenhado e recebido');
+    { const c = compiladoBNIC(gastos, utilidades); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item', 'Origem', 'Valor (R$)'], ...c.linhas.map(l => [l.rotulo, l.detalhe || '', l.valor]), ['TOTAL GASTO PELA BNIC', '', c.total]]), 'Compilado da BNIC'); }
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos por categoria');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fornecedor', 'Empenhos', 'Valor', 'Rubricas', 'Categorias', 'Nomes juntados'], ...gastos.fornecedores.map(f => [f.nome, f.qtd, f.valor, f.rubricas.join(', '), f.categorias.join('; '), f.variantes.join('; ')])]), 'Fornecedores');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total no complexo (R$): BNIC + faturas das outras OM', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
@@ -200,7 +202,7 @@ export const GastosBNIC: React.FC = () => {
             {!t.rateioDisponivel && gastos.grupos.length > 0 && <p className="mt-2 text-[11px] text-amber-800">Sem rateio da taxa no exercício (nenhuma OM com lotação): o recebido não é dividido entre as rubricas.</p>}
             <div className="mt-4 overflow-x-auto">
               <table className="min-w-full text-xs" aria-label="Previsto, empenhado e recebido por grupo">
-                <thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Grupo / rubrica</th><th className="px-2 text-right">Previsto</th><th className="px-2 text-right">Empenhado</th><th className="px-2 text-right hidden lg:table-cell">Saldo do previsto</th><th className="px-2 text-right hidden md:table-cell">% exec.</th><th className="px-2 text-right">Recebido das OM</th><th className="px-2 text-right hidden md:table-cell">Saldo em conta</th></tr></thead>
+                <thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Grupo / rubrica</th><th className="px-2 text-right">Previsto</th><th className="px-2 text-right">Empenhado</th><th className="px-2 text-right hidden lg:table-cell">Saldo do previsto</th><th className="px-2 text-right hidden md:table-cell">% exec.</th><th className="px-2 text-right">Recebido das OM</th><th className="px-2 text-right hidden md:table-cell">Saldo em conta</th><th className="px-2 text-right" title="Cota fixa da BNIC no rateio da rubrica (no ano)">Cota da BNIC</th><th className="px-2 text-right" title="O que saiu do caixa da BNIC: empenhado − recebido das OM">BNIC pagou</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {gastos.grupos.map(g => (
                     <React.Fragment key={g.id}>
@@ -210,20 +212,22 @@ export const GastosBNIC: React.FC = () => {
                         <td className="px-2 text-right tabular-nums font-bold">{brl(g.previsto)}</td><td className="px-2 text-right tabular-nums font-bold text-orange-700">{brl(g.empenhado)}</td>
                         <td className="px-2 text-right tabular-nums hidden lg:table-cell">{brl(g.saldo)}</td><td className="px-2 text-right hidden md:table-cell">{pct(g.execucao)}</td>
                         <td className="px-2 text-right tabular-nums font-bold text-emerald-700">{brl(g.recebido)}</td><td className={`px-2 text-right tabular-nums hidden md:table-cell ${g.saldoEmConta < 0 ? 'text-red-700' : ''}`}>{brl(g.saldoEmConta)}</td>
+                        <td className="px-2 text-right tabular-nums font-bold">{g.cotaBNIC ? brl(g.cotaBNIC) : '—'}</td><td className="px-2 text-right tabular-nums font-bold text-rose-700">{g.bnicPagou ? brl(g.bnicPagou) : '—'}</td>
                       </tr>
                       {abertos.has(g.id) && g.linhas.map(l => (
                         <tr key={l.numero} className="text-slate-600 cursor-pointer hover:bg-primary-50/40" onClick={() => verRubrica(l)} title="Ver os empenhos desta rubrica">
                           <td className="px-2 py-1.5 pl-9">{l.numero} · {l.descricao}</td><td className="px-2 text-right tabular-nums">{brl(l.previsto)}</td><td className="px-2 text-right tabular-nums">{l.empenhado ? brl(l.empenhado) : '—'}</td>
                           <td className="px-2 text-right tabular-nums hidden lg:table-cell">{brl(l.saldo)}</td><td className="px-2 text-right hidden md:table-cell">{pct(l.execucao)}</td>
                           <td className="px-2 text-right tabular-nums" title={`${l.pesoRateio.toLocaleString('pt-BR')}% do valor cobrado das OM`}>{l.recebido ? brl(l.recebido) : '—'}</td><td className={`px-2 text-right tabular-nums hidden md:table-cell ${l.saldoEmConta < 0 ? 'text-red-700' : ''}`}>{brl(l.saldoEmConta)}</td>
+                          <td className="px-2 text-right tabular-nums">{l.cotaBNIC ? brl(l.cotaBNIC) : '—'}</td><td className="px-2 text-right tabular-nums text-rose-700">{l.bnicPagou ? brl(l.bnicPagou) : '—'}</td>
                         </tr>
                       ))}
                     </React.Fragment>
                   ))}
                   {gastos.grupos.length > 0 && <>
-                    <tr className="bg-slate-100 font-bold"><td className="px-2 py-2">Total das rubricas</td><td className="px-2 text-right tabular-nums">{brl(t.previsto)}</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoRubricas)}</td><td className="px-2 text-right tabular-nums hidden lg:table-cell">{brl(t.saldo)}</td><td className="px-2 text-right hidden md:table-cell">{pct(t.execucao)}</td><td className="px-2 text-right tabular-nums">{brl(t.recebido)}</td><td className="px-2 text-right tabular-nums hidden md:table-cell">{brl(t.saldoEmConta)}</td></tr>
-                    <tr className="text-slate-600"><td className="px-2 py-1.5">Empenhos por categoria <span className="text-slate-400">(detalhados abaixo)</span></td><td className="px-2 text-right text-slate-400">—</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoSemRubrica)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /></tr>
-                    <tr className="bg-slate-200 font-bold"><td className="px-2 py-2">Total empenhado</td><td /><td className="px-2 text-right tabular-nums">{brl(t.empenhado)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /></tr>
+                    <tr className="bg-slate-100 font-bold"><td className="px-2 py-2">Total das rubricas</td><td className="px-2 text-right tabular-nums">{brl(t.previsto)}</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoRubricas)}</td><td className="px-2 text-right tabular-nums hidden lg:table-cell">{brl(t.saldo)}</td><td className="px-2 text-right hidden md:table-cell">{pct(t.execucao)}</td><td className="px-2 text-right tabular-nums">{brl(t.recebido)}</td><td className="px-2 text-right tabular-nums hidden md:table-cell">{brl(t.saldoEmConta)}</td><td className="px-2 text-right tabular-nums">{brl(t.cotaBNIC)}</td><td className="px-2 text-right tabular-nums text-rose-700">{brl(t.bnicPagou)}</td></tr>
+                    <tr className="text-slate-600"><td className="px-2 py-1.5">Empenhos por categoria <span className="text-slate-400">(detalhados abaixo)</span></td><td className="px-2 text-right text-slate-400">—</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoSemRubrica)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /><td /><td /></tr>
+                    <tr className="bg-slate-200 font-bold"><td className="px-2 py-2">Total empenhado</td><td /><td className="px-2 text-right tabular-nums">{brl(t.empenhado)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /><td /><td /></tr>
                   </>}
                 </tbody>
               </table>
@@ -279,6 +283,20 @@ export const GastosBNIC: React.FC = () => {
               {semMedicao.length > 0 && <p className="mt-2 text-[11px] text-slate-500">Ainda sem medição da BNIC no período: {semMedicao.map(sg => servicos.find(x => x.sigla === sg)?.nome || sg).join(', ')}. Lance em Faturamento › Medições do mês para aparecer aqui.</p>}
             </Secao>
           </div>
+
+          <Secao titulo="O que a BNIC gastou (compilado)" subtitulo={`A parte da BNIC em ${rotuloPeriodo}: o que saiu do caixa dela nas rubricas da taxa e o consumo da própria base.`}
+            dica="Rubricas: empenhado − recebido das OM. Dentro disso está a cota fixa da BNIC no rateio; o que passa da cota é estouro do previsto ou OM que não pagou. Consumo próprio: medições lançadas para a BNIC.">
+            {(() => {
+              const c = compiladoBNIC(gastos, utilidades);
+              return (
+                <div className="space-y-2" data-testid="compilado-bnic">
+                  <table className="min-w-full text-xs" aria-label="Compilado do que a BNIC gastou"><thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Item</th><th className="px-2 text-left">Origem</th><th className="px-2 text-right">Valor</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">{c.linhas.map(l => <tr key={l.rotulo}><td className="px-2 py-1.5">{l.rotulo}</td><td className="px-2 text-slate-500">{l.detalhe}</td><td className="px-2 text-right tabular-nums">{brl(l.valor)}</td></tr>)}
+                      <tr className="bg-slate-100 font-bold"><td className="px-2 py-1.5" colSpan={2}>Total gasto pela BNIC</td><td className="px-2 text-right tabular-nums">{brl(c.total)}</td></tr></tbody></table>
+                  <p className="text-[11px] text-slate-500">Nas rubricas: cota fixa da BNIC {brl(c.cotaFixa)} no ano; pago do caixa acima da cota (período) {brl(c.acimaDaCota)}.</p>
+                </div>);
+            })()}
+          </Secao>
 
           <Secao titulo="Empenhos por fornecedor" subtitulo={`Quem recebeu os empenhos de ${rotuloPeriodo}. É outro recorte do mesmo dinheiro (não se soma aos grupos). Clique numa linha para ver as notas.`} dica="Agrupa pelo nome do favorecido da nota de empenho; nomes que só diferem em maiúsculas ou acentos são juntados sozinhos. Nomes realmente diferentes o administrador pode juntar.">
             {gastos.fornecedores.length === 0 ? <Vazio>Nenhum empenho no período.</Vazio> : (

@@ -1,6 +1,7 @@
 /** Monta (sem desenhar) o conteúdo dos PDFs de Gastos da BNIC e da Taxa condominial. Funções puras, testáveis. */
 import { RelatorioPdf } from './pdfRelatorio';
 import { ResultadoGastos, Utilidade } from './gastosBNIC';
+import { compiladoBNIC } from './compiladoBNIC';
 
 const brl = (n: number) => `${n < 0 ? '-' : ''}R$ ${Math.abs(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const br = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
@@ -23,14 +24,21 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
   const corpo: (string | number)[][] = [], destaque: number[] = [];
   g.grupos.forEach(gr => {
     destaque.push(corpo.length);
-    corpo.push([gr.rotulo, brl(gr.previsto), brl(gr.empenhado), pct(gr.execucao), brl(gr.recebido), brl(gr.saldoEmConta)]);
-    gr.linhas.forEach(l => corpo.push([`   ${l.numero} · ${l.descricao}`, brl(l.previsto), l.empenhado ? brl(l.empenhado) : '-', pct(l.execucao), l.recebido ? brl(l.recebido) : '-', brl(l.saldoEmConta)]));
+    corpo.push([gr.rotulo, brl(gr.previsto), brl(gr.empenhado), pct(gr.execucao), brl(gr.recebido), brl(gr.saldoEmConta), gr.cotaBNIC ? brl(gr.cotaBNIC) : '-', gr.bnicPagou ? brl(gr.bnicPagou) : '-']);
+    gr.linhas.forEach(l => corpo.push([`   ${l.numero} · ${l.descricao}`, brl(l.previsto), l.empenhado ? brl(l.empenhado) : '-', pct(l.execucao), l.recebido ? brl(l.recebido) : '-', brl(l.saldoEmConta), l.cotaBNIC ? brl(l.cotaBNIC) : '-', l.bnicPagou ? brl(l.bnicPagou) : '-']));
   });
   const tabelas: RelatorioPdf['tabelas'] = [{
-    titulo: 'Previsto, empenhado e recebido por grupo', head: ['Grupo / rubrica', `Previsto ${e.ano}`, 'Empenhado', '% exec.', 'Recebido das OM', 'Saldo em conta'],
-    body: corpo, destaque, direita: [1, 2, 3, 4, 5], larguras: [70, 28, 28, 14, 28, 28],
-    total: ['Total das rubricas', brl(t.previsto), brl(t.empenhadoRubricas), pct(t.execucao), brl(t.recebido), brl(t.saldoEmConta)],
+    titulo: 'Previsto, empenhado e recebido por grupo', head: ['Grupo / rubrica', `Previsto ${e.ano}`, 'Empenhado', '% exec.', 'Recebido das OM', 'Saldo em conta', 'Cota da BNIC', 'BNIC pagou'],
+    body: corpo, destaque, direita: [1, 2, 3, 4, 5, 6, 7], larguras: [46, 23, 23, 11, 23, 23, 22, 22], fonte: 6.5,
+    total: ['Total das rubricas', brl(t.previsto), brl(t.empenhadoRubricas), pct(t.execucao), brl(t.recebido), brl(t.saldoEmConta), brl(t.cotaBNIC), brl(t.bnicPagou)],
   }];
+  // compilado: a parte da própria BNIC (o que saiu do caixa nas rubricas + o consumo da base)
+  const comp = compiladoBNIC(g, e.utilidades);
+  tabelas.push({
+    titulo: 'O que a BNIC gastou (compilado)', head: ['Item', 'Origem', 'Valor'],
+    body: comp.linhas.map(l => [l.rotulo, l.detalhe || '', brl(l.valor)]), direita: [2], larguras: [96, 50, 36],
+    total: ['Total gasto pela BNIC', '', brl(comp.total)],
+  });
   if (g.semRubrica.length) tabelas.push({ titulo: 'Empenhos por categoria', head: ['Categoria', 'Empenhos', 'Valor empenhado'], body: g.semRubrica.map(x => [x.rotulo, x.qtd, brl(x.empenhado)]), direita: [1, 2], total: ['Total', g.semRubrica.reduce((s, x) => s + x.qtd, 0), brl(t.empenhadoSemRubrica)] });
   if (e.utilidades.length) tabelas.push({
     titulo: `Consumo da própria base (${rotulo})`, head: ['Serviço', 'Quantidade', 'Valor', '% do complexo', 'Posição'],
@@ -55,10 +63,12 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
       ['Saldo do previsto', brl(t.saldo)], ['% executado (rubricas)', pct(t.execucao)],
       ['Recebido das OM (TC)', brl(e.tcRecebida)], ['Saldo em conta (recebido - empenhado)', brl(t.saldoEmConta)],
       ['Consumo medido da base', brl(consumo)], ['Parte da BNIC no rateio (ano)', e.quota ? brl(e.quota.anual) : '-'],
+      ['BNIC pagou nas rubricas', brl(t.bnicPagou)], ['Total gasto pela BNIC (rubricas + consumo)', brl(comp.total)],
       ['Total rateado às OM', brl(e.aRatear)], [`Empenhos no período`, String(t.qtdEmpenhos)],
     ],
     tabelas,
     rodape: '% do complexo = consumo da BNIC ÷ (consumo da BNIC + valor das faturas emitidas às outras OM no mesmo serviço e período; a fatura única de out/nov/dez vale 1/3 em outubro). '
+      + 'Cota da BNIC = parte fixa da BNIC no rateio da rubrica (ano); BNIC pagou = empenhado − recebido das OM (o que saiu do caixa da base: a cota mais o que as OM não pagaram ou passou do previsto). O compilado soma isso ao consumo próprio da base. '
       + 'Previsto = valor vigente das rubricas (depois do desconto geral). Empenhado = notas de empenho do Fluxo de caixa no período, sem canceladas e anuladas; empenho sem rubrica fica à parte e não é somado duas vezes. '
       + 'Recebido das OM = taxa condominial recebida no período, dividida entre as rubricas na proporção de cada uma no valor cobrado das OM (rateio proporcional; estimativa por rubrica, total exato). A parte da BNIC no rateio é só controle, não é gasto a mais.',
   };
