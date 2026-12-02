@@ -31,7 +31,7 @@ export function relatorioGastos(e: EntradaGastosPdf): RelatorioPdf {
     body: corpo, destaque, direita: [1, 2, 3, 4, 5], larguras: [70, 28, 28, 14, 28, 28],
     total: ['Total das rubricas', brl(t.previsto), brl(t.empenhadoRubricas), pct(t.execucao), brl(t.recebido), brl(t.saldoEmConta)],
   }];
-  if (g.semRubrica.length) tabelas.push({ titulo: 'Empenhos sem rubrica', head: ['Categoria', 'Empenhos', 'Valor empenhado'], body: g.semRubrica.map(x => [x.rotulo, x.qtd, brl(x.empenhado)]), direita: [1, 2], total: ['Total', g.semRubrica.reduce((s, x) => s + x.qtd, 0), brl(t.empenhadoSemRubrica)] });
+  if (g.semRubrica.length) tabelas.push({ titulo: 'Empenhos por categoria', head: ['Categoria', 'Empenhos', 'Valor empenhado'], body: g.semRubrica.map(x => [x.rotulo, x.qtd, brl(x.empenhado)]), direita: [1, 2], total: ['Total', g.semRubrica.reduce((s, x) => s + x.qtd, 0), brl(t.empenhadoSemRubrica)] });
   if (e.utilidades.length) tabelas.push({
     titulo: `Consumo da própria base (${rotulo})`, head: ['Serviço', 'Quantidade', 'Valor', '% do complexo', 'Posição'],
     body: e.utilidades.map(u => [u.nome, `${u.quantidade.toLocaleString('pt-BR')} ${u.unidade}`.trim(), brl(u.valor), pct(u.pct), u.posicao ? `${u.posicao}º de ${u.ranking.length}` : '-']), direita: [1, 2, 3, 4], total: ['Total medido da BNIC', '', brl(consumo), '', ''],

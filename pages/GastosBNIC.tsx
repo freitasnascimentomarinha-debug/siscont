@@ -6,12 +6,15 @@ import * as XLSX from 'xlsx';
 import { Button } from '../components/ui/Button';
 import { BarraGrupos } from '../components/gastos/BarraGrupos';
 import { ImprimirSelecao } from '../components/gastos/ImprimirSelecao';
+import { AtribuirRubrica } from '../components/gastos/AtribuirRubrica';
+import { listarSaidas, salvarSaidas } from '../services/relatoriosService';
+import { criarRubricaOutrosGastos } from '../services/taxaCondominialService';
 import { Detalhe, DetalheGastos, detalheEmpenhos } from '../components/gastos/DetalheGastos';
 import { EditarGrupos, JuntarFornecedor } from '../components/gastos/EdicaoGastos';
 import { PARAM_GRUPOS, PARAM_UNIAO, useGastosBNIC } from '../components/gastos/useGastos';
 import { Kpi, Secao, Vazio, br, brl, compacto, mesBR, qtdBR } from '../components/painel/comum';
 import { useAuth } from '../context/AuthContext';
-import { veComoAdmin } from '../types';
+import { podeEditarDados, veComoAdmin } from '../types';
 import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, categoriaDe, grupoDaRubrica, mesDe, montarGastos } from '../utils/gastosBNIC';
 import { SelecaoGastos, descricaoDaSelecao, empenhosDaSelecao, filtrarGastos, selecaoCompleta } from '../utils/selecaoGastos';
 import { notify } from '../utils/notify';
@@ -43,6 +46,7 @@ export const GastosBNIC: React.FC = () => {
   const [editandoGrupos, setEditandoGrupos] = useState(false);
   const [juntando, setJuntando] = useState<Fornecedor | null>(null);
   const [imprimindo, setImprimindo] = useState(false);
+  const [atribuindo, setAtribuindo] = useState(false);
   const [sel, setSel] = useState<SelecaoGastos | null>(null);   // null = tudo marcado (padrão a cada abertura/atualização dos dados)
   const periodo = useMemo(() => ({ de: de <= ate ? de : ate, ate: de <= ate ? ate : de }), [de, ate]);
   const { taxa, gastos, utilidades, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida, saidasNoAno, salvarParametro, carregando, erro } = useGastosBNIC(ano, periodo, versao);
@@ -54,7 +58,7 @@ export const GastosBNIC: React.FC = () => {
   const rotuloPeriodo = periodo.de === periodo.ate ? mesBR(periodo.de) : `${mesBR(periodo.de)} a ${mesBR(periodo.ate)}`;
   const anos = [anoAtual + 1, anoAtual, anoAtual - 1, anoAtual - 2];
   const corGrupo = (id: string) => (id === 'semRubrica' ? COR_SEM : SUBGRUPOS.find(g => g.id === id)?.cor || COR_SEM);
-  const nomeGrupo = (id: string) => (id === 'semRubrica' ? 'Empenhos sem rubrica' : SUBGRUPOS.find(g => g.id === id)?.rotulo || id);
+  const nomeGrupo = (id: string) => (id === 'semRubrica' ? 'Empenhos por categoria' : SUBGRUPOS.find(g => g.id === id)?.rotulo || id);
   const chavesMes = [...SUBGRUPOS.map(g => g.id as string), 'semRubrica'].filter(k => gastos.porMes.some(p => Number(p[k]) !== 0 && p[k] !== undefined));
   const POR_PAG = 15, pagsForn = Math.max(1, Math.ceil(gastos.fornecedores.length / POR_PAG)), pagF = Math.min(paginaForn, pagsForn - 1);
   const todasLinhas = useMemo(() => gastos.grupos.flatMap(g => g.linhas), [gastos]);
@@ -67,7 +71,7 @@ export const GastosBNIC: React.FC = () => {
   const numerosDoGrupo = (g: GrupoGasto) => new Set(g.linhas.map(l => l.numero));
   const verRubrica = (l: LinhaGasto) => verEmpenhos(`Empenhos da rubrica ${l.numero} — ${l.descricao}`, noPeriodo.filter(s => s.rubricaNumero === l.numero));
   const verGrupo = (g: GrupoGasto) => verEmpenhos(`Empenhos — ${g.rotulo}`, noPeriodo.filter(s => s.rubricaNumero && numerosDoGrupo(g).has(s.rubricaNumero)));
-  const verSemRubrica = (cat: string) => verEmpenhos(`Empenhos sem rubrica — ${CATEGORIAS_SEM_RUBRICA[cat]}`, noPeriodo.filter(s => (!s.rubricaNumero || !todasLinhas.some(l => l.numero === s.rubricaNumero)) && ((s.rubricaNumero ? 'SEM_INDICACAO' : (s.categoria && CATEGORIAS_SEM_RUBRICA[s.categoria] ? s.categoria : 'SEM_INDICACAO')) === cat)));
+  const verSemRubrica = (cat: string) => verEmpenhos(`Empenhos por categoria — ${CATEGORIAS_SEM_RUBRICA[cat]}`, noPeriodo.filter(s => (!s.rubricaNumero || !todasLinhas.some(l => l.numero === s.rubricaNumero)) && ((s.rubricaNumero ? 'SEM_INDICACAO' : (s.categoria && CATEGORIAS_SEM_RUBRICA[s.categoria] ? s.categoria : 'SEM_INDICACAO')) === cat)));
   const verFornecedor = (f: Fornecedor) => verEmpenhos(`Empenhos — ${f.nome}`, noPeriodo.filter(s => { const o = (s.client || '').trim() || '(sem fornecedor informado)'; const alvo = opcoes.uniao[chaveFornecedor(o)]; return chaveFornecedor(alvo || o) === f.chave; }));
   const nomeOM = (id: string) => taxa?.nomes[id] || id;
   const verUtilidade = (u: Utilidade) => {
@@ -93,7 +97,7 @@ export const GastosBNIC: React.FC = () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Grupo', 'Rubrica', 'Descrição', `Previsto ${ano}`, `Empenhado ${rotuloPeriodo}`, 'Saldo do previsto', '% executado', 'Recebido das OM (rateio proporcional)', 'Saldo em conta'],
       ...gastos.grupos.flatMap(g => [[g.rotulo, '', '', g.previsto, g.empenhado, g.saldo, g.execucao === null ? '' : g.execucao / 100, g.recebido, g.saldoEmConta], ...g.linhas.map(l => ['', l.numero, l.descricao, l.previsto, l.empenhado, l.saldo, l.execucao === null ? '' : l.execucao / 100, l.recebido, l.saldoEmConta])]),
       ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta]]), 'Previsto, empenhado e recebido');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos sem rubrica');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos por categoria');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fornecedor', 'Empenhos', 'Valor', 'Rubricas', 'Categorias', 'Nomes juntados'], ...gastos.fornecedores.map(f => [f.nome, f.qtd, f.valor, f.rubricas.join(', '), f.categorias.join('; '), f.variantes.join('; ')])]), 'Fornecedores');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total no complexo (R$): BNIC + faturas das outras OM', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
     XLSX.writeFile(wb, `gastos_bnic_${ano}_${periodo.de}_${periodo.ate}.xlsx`);
@@ -102,6 +106,22 @@ export const GastosBNIC: React.FC = () => {
     try {
       baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0 }));
     } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
+  };
+  const podeAtribuir = podeEditarDados(user?.role);
+  const semRubricaLista = useMemo(() => noPeriodo.filter(s => !s.rubricaNumero || !todasLinhas.some(l => l.numero === s.rubricaNumero)), [noPeriodo, todasLinhas]);
+  /** grava a rubrica nas saídas escolhidas (a classificação é a mesma da tela do Fluxo de caixa) */
+  const atribuirRubrica = async (ids: string[], numero: number) => {
+    const completas = (await listarSaidas()).filter(s => ids.includes(s.id));
+    if (!completas.length) throw new Error('Não achei esses empenhos para alterar. Atualize a página.');
+    await salvarSaidas(completas.map(s => ({ ...s, rubricaNumero: numero, categoria: 'OUTROS', rubric: String(numero) })));
+    notify.success(`${completas.length} empenho(s) atribuído(s) à rubrica ${numero}.`);
+    setVersao(v => v + 1);
+  };
+  const novaRubrica = async (descricao: string) => {
+    const n = await criarRubricaOutrosGastos(ano, descricao);
+    notify.success(`Rubrica ${n} criada em "Outros gastos da BNIC".`);
+    setVersao(v => v + 1);
+    return n;
   };
   const abrirSelecao = () => { setSel(selecaoCompleta(gastos, utilidades)); setImprimindo(true); };
   const imprimirSelecao = () => {
@@ -202,7 +222,7 @@ export const GastosBNIC: React.FC = () => {
                   ))}
                   {gastos.grupos.length > 0 && <>
                     <tr className="bg-slate-100 font-bold"><td className="px-2 py-2">Total das rubricas</td><td className="px-2 text-right tabular-nums">{brl(t.previsto)}</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoRubricas)}</td><td className="px-2 text-right tabular-nums hidden lg:table-cell">{brl(t.saldo)}</td><td className="px-2 text-right hidden md:table-cell">{pct(t.execucao)}</td><td className="px-2 text-right tabular-nums">{brl(t.recebido)}</td><td className="px-2 text-right tabular-nums hidden md:table-cell">{brl(t.saldoEmConta)}</td></tr>
-                    <tr className="text-slate-600"><td className="px-2 py-1.5">Empenhos sem rubrica <span className="text-slate-400">(detalhados abaixo)</span></td><td className="px-2 text-right text-slate-400">—</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoSemRubrica)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /></tr>
+                    <tr className="text-slate-600"><td className="px-2 py-1.5">Empenhos por categoria <span className="text-slate-400">(detalhados abaixo)</span></td><td className="px-2 text-right text-slate-400">—</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoSemRubrica)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /></tr>
                     <tr className="bg-slate-200 font-bold"><td className="px-2 py-2">Total empenhado</td><td /><td className="px-2 text-right tabular-nums">{brl(t.empenhado)}</td><td className="hidden lg:table-cell" /><td className="hidden md:table-cell" /><td /><td className="hidden md:table-cell" /></tr>
                   </>}
                 </tbody>
@@ -243,9 +263,9 @@ export const GastosBNIC: React.FC = () => {
           </Secao>
 
           <div className="grid xl:grid-cols-2 gap-4">
-            <Secao titulo="Empenhos sem rubrica" subtitulo="Notas de empenho que não foram ligadas a uma rubrica da taxa. Clique numa linha para ver as notas." dica="Não entram nos grupos acima, para não contar o mesmo dinheiro duas vezes.">
+            <Secao titulo="Empenhos por categoria" acoes={podeAtribuir && semRubricaLista.length > 0 ? <Button size="sm" variant="secondary" onClick={() => setAtribuindo(true)}>Atribuir a uma rubrica</Button> : undefined} subtitulo="Notas de empenho que não foram ligadas a uma rubrica da taxa. Clique numa linha para ver as notas." dica="Não entram nos grupos acima, para não contar o mesmo dinheiro duas vezes.">
               {gastos.semRubrica.length === 0 ? <Vazio>Nenhum empenho sem rubrica no período.</Vazio> : (
-                <table className="min-w-full text-xs" aria-label="Empenhos sem rubrica"><thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Categoria</th><th className="px-2 text-right">Empenhos</th><th className="px-2 text-right">Valor</th></tr></thead>
+                <table className="min-w-full text-xs" aria-label="Empenhos por categoria"><thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Categoria</th><th className="px-2 text-right">Empenhos</th><th className="px-2 text-right">Valor</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">{gastos.semRubrica.map(x => <tr key={x.categoria} className="cursor-pointer hover:bg-primary-50/40" onClick={() => verSemRubrica(x.categoria)}><td className="px-2 py-1.5">{x.rotulo}</td><td className="px-2 text-right">{x.qtd}</td><td className="px-2 text-right tabular-nums font-semibold">{brl(x.empenhado)}</td></tr>)}
                     <tr className="bg-slate-100 font-bold"><td className="px-2 py-1.5">Total</td><td className="px-2 text-right">{gastos.semRubrica.reduce((s, x) => s + x.qtd, 0)}</td><td className="px-2 text-right tabular-nums">{brl(t.empenhadoSemRubrica)}</td></tr></tbody></table>
               )}
@@ -303,6 +323,7 @@ export const GastosBNIC: React.FC = () => {
         </>
       )}
       {detalhe && <DetalheGastos d={detalhe} onClose={() => setDetalhe(null)} />}
+      {atribuindo && <AtribuirRubrica aberto={atribuindo} onClose={() => setAtribuindo(false)} semRubrica={semRubricaLista} rubricas={rubricas} onAtribuir={atribuirRubrica} onNova={novaRubrica} />}
       {imprimindo && sel && <ImprimirSelecao aberto={imprimindo} onClose={() => setImprimindo(false)} gastos={gastos} utilidades={utilidades} sel={sel} onMudar={setSel} onImprimir={imprimirSelecao} rotuloPeriodo={rotuloPeriodo} />}
       {editandoGrupos && <EditarGrupos rubricas={rubricas} atuais={opcoes.grupos} onSalvar={salvarGrupos} onClose={() => setEditandoGrupos(false)} />}
       {juntando && <JuntarFornecedor origem={juntando} todos={gastos.fornecedores} onSalvar={a => juntar(juntando, a)} onClose={() => setJuntando(null)} />}

@@ -2943,6 +2943,47 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByText('41000-EL-08-2026-001-0').isVisible() && !(await page.getByText(/40015-EL-08-2026/).count()), 'lote sem fatura para a OM emissora');
   });
 
+  await cenario('Gastos da BNIC: atribuir empenhos sem rubrica a "Outros gastos da BNIC" e criar uma rubrica nova', [], async (page, db) => {
+    const bnic = { id: uid(), codigo: '40015', nome: 'Base Naval da Ilha das Cobras', sigla: 'BNIC', tipo: 'TERRA', ativo: true, codigo_proprio: true, nomes_alternativos: [] };
+    const amrj = { id: uid(), codigo: '41000', nome: 'Arsenal de Marinha do Rio de Janeiro', sigla: 'AMRJ', tipo: 'TERRA', ativo: true, codigo_proprio: true, nomes_alternativos: [] };
+    db.oms.push(bnic, amrj);
+    db.parametros.push({ chave: 'om_emissora_id', valor: bnic.id, descricao: 'OM emissora' });
+    const rub = (numero, descricao, previsto, destino = 'TC') => ({ ano: 2026, numero, descricao, destino, valor_previsto: previsto, desconto_geral: 0, valor_anual: previsto, criterio: 'LOTACAO', percentual_om: 100, rateio_todas: false, navios_modo: 'NAO' });
+    db.rubricas.push(rub(12, 'Serviço de Varrição das Ruas do CNIC', 1000000), rub(35, 'Material Permanente da BNIC', 0, 'OG'));
+    db.lotacoes_tc.push({ ano: 2026, om_id: bnic.id, lotacao: 100, dias: null }, { ano: 2026, om_id: amrj.id, lotacao: 300, dias: null });
+    [12].forEach(r => [bnic, amrj].forEach(o => db.matriz_tc.push({ ano: 2026, rubrica: r, om_id: o.id })));
+    const ne = (n, date, client, value, rubrica_numero, categoria = null) => ({ id: uid(), date, document_number: `74001500001${n}`, document_type: 'NE', client, value, rubric: '', description: '', observation: null, is_canceled: false, rubrica_numero, categoria, anulada_em: null });
+    db.cash_flow_exits.push(ne('2026NE000010', '2026-05-05', 'MKM Mobiliário Ltda', 8000, null, 'OUTROS'), ne('2026NE000011', '2026-05-06', 'Ferramentas Ltda', 2000, null, 'OUTROS'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
+    await page.getByRole('heading', { name: 'Gastos da BNIC' }).waitFor();
+    await page.getByLabel('Exercício').selectOption('2026');
+    await page.getByLabel('Período inicial').fill('2026-01'); await page.getByLabel('Período final').fill('2026-12');
+    await page.getByRole('button', { name: 'Atribuir a uma rubrica' }).click();
+    const dlg = page.getByTestId('atribuir-rubrica');
+    await dlg.waitFor();
+    const opcoes = await dlg.getByLabel('Rubrica de destino').locator('optgroup').first().getAttribute('label');
+    ok(opcoes === 'Outros gastos da BNIC' && (await dlg.getByLabel('Rubrica de destino').innerText()).includes('35 · Material Permanente da BNIC'), 'a lista de destino traz primeiro as rubricas de "Outros gastos da BNIC"');
+    await dlg.getByLabel('Marcar 74001500001' + '2026NE000010').check();
+    await dlg.getByLabel('Rubrica de destino').selectOption('35');
+    await dlg.getByRole('button', { name: /^Atribuir 1 empenho/ }).click();
+    await page.getByText(/1 empenho\(s\) atribuído\(s\) à rubrica 35/).waitFor();
+    const gravada = db.cash_flow_exits.find(e => e.document_number === '740015000012026NE000010');
+    ok(gravada && gravada.rubrica_numero === 35 && gravada.rubric === '35', 'o empenho ficou na rubrica 35 (Outros gastos da BNIC)');
+    const lOutros = page.getByRole('table', { name: 'Previsto, empenhado e recebido por grupo' }).getByRole('row').filter({ hasText: 'Outros gastos da BNIC' });
+    await lOutros.first().waitFor();
+    let tOutros = ''; for (let k = 0; k < 40 && !tOutros.includes('8.000,00'); k++) { tOutros = (await lOutros.first().innerText()).replace(/\s+/g, ' '); if (!tOutros.includes('8.000,00')) await page.waitForTimeout(250); }
+    ok(tOutros.includes('8.000,00'), tOutros + ' — o grupo "Outros gastos da BNIC" passa a mostrar R$ 8.000,00 empenhados');
+    // criar uma rubrica nova de outros gastos (a janela continua aberta depois de atribuir, para seguir com os próximos)
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Atribuir a uma rubrica' }).click();
+    await page.getByTestId('atribuir-rubrica').getByLabel('Nome da nova rubrica').fill('Aquisição de mobiliário');
+    await page.getByRole('button', { name: 'Criar rubrica' }).click();
+    await page.getByText(/Rubrica 36 criada em "Outros gastos da BNIC"/).waitFor({ timeout: 15000 });
+    const nova = db.rubricas.find(r => r.numero === 36);
+    ok(nova && nova.destino === 'OG' && nova.descricao === 'Aquisição de mobiliário', 'rubrica 36 criada como "outros gastos" (OG), sem valor previsto');
+  });
+
   await cenario('Gastos da BNIC: previsto por grupo, empenhado, consumo da base, fornecedores e resumo no painel', [], async (page, db) => {
     const bnic = { id: uid(), codigo: '40015', nome: 'Base Naval da Ilha das Cobras', sigla: 'BNIC', tipo: 'TERRA', ativo: true, codigo_proprio: true, nomes_alternativos: [] };
     const amrj = { id: uid(), codigo: '41000', nome: 'Arsenal de Marinha do Rio de Janeiro', sigla: 'AMRJ', tipo: 'TERRA', ativo: true, codigo_proprio: true, nomes_alternativos: [] };
@@ -3000,8 +3041,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok((await page.getByRole('dialog').innerText()).includes('2026NE000001') && (await page.getByRole('dialog').innerText()).includes('Limpeza Urbana'), 'o botão "empenhos" do grupo lista as notas de empenho dele');
     await page.keyboard.press('Escape');
     ok((await tabela.innerText()).replace(/\s+/g, ' ').includes('Total empenhado R$ 560.000,00'), 'tabela separa total das rubricas, empenhos sem rubrica e total empenhado');
-    ok((await page.getByRole('table', { name: 'Empenhos sem rubrica' }).innerText()).includes('Energia elétrica') && (await page.getByRole('table', { name: 'Empenhos sem rubrica' }).innerText()).includes('R$ 210.000,00'), 'empenho sem rubrica fica à parte, por categoria');
-    await page.getByRole('table', { name: 'Empenhos sem rubrica' }).getByText('Energia elétrica').click();
+    ok((await page.getByRole('table', { name: 'Empenhos por categoria' }).innerText()).includes('Energia elétrica') && (await page.getByRole('table', { name: 'Empenhos por categoria' }).innerText()).includes('R$ 210.000,00'), 'empenho sem rubrica fica à parte, por categoria');
+    await page.getByRole('table', { name: 'Empenhos por categoria' }).getByText('Energia elétrica').click();
     ok((await page.getByRole('dialog').innerText()).includes('LIGHT') && (await page.getByRole('dialog').innerText()).includes('R$ 210.000,00'), 'clicar no empenho sem rubrica abre as notas da categoria');
     await page.keyboard.press('Escape');
     // maiores rubricas: critério escolhido
@@ -3064,7 +3105,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await selDlg.getByLabel('Lista das notas de empenho (NE) marcadas, uma a uma').check();
     const [pdfS] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Gerar PDF da seleção' }).click()]);
     const txtS = fs.readFileSync(await pdfS.path(), 'latin1');
-    ok(txtS.includes('Relatório com a seleção') && txtS.includes('Notas de empenho selecionadas') && txtS.includes('2026NE000001') && !txtS.includes('Empenhos sem rubrica') && !txtS.includes('2026NE000003'), 'PDF da seleção: só o que foi marcado (sem a energia), com a lista das NE');
+    ok(txtS.includes('Relatório com a seleção') && txtS.includes('Notas de empenho selecionadas') && txtS.includes('2026NE000001') && !txtS.includes('Empenhos por categoria') && !txtS.includes('2026NE000003'), 'PDF da seleção: só o que foi marcado (sem a energia), com a lista das NE');
     // resumo no Painel do Encarregado, com o mesmo número, e atalho para a página
     await page.getByRole('button', { name: 'Painel do Encarregado' }).first().click();
     await page.getByRole('heading', { name: 'Painel do Encarregado' }).waitFor();

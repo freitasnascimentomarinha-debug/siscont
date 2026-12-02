@@ -439,3 +439,23 @@ export async function analiseDeVariacoes(ano: number) {
   const temAnterior = dAnt.rubricas.length > 0 && dAnt.lotacoes.length > 0;
   return { temAnterior, analise: temAnterior ? analisarVariacoes(monta(ano - 1, dAnt), monta(ano, dAtu)) : [], statusAnterior: dAnt.proposta?.status || 'PROPOSTA' };
 }
+
+/**
+ * Nova rubrica de "outros gastos da BNIC" (linhas 34 em diante, destino OG), sem valor previsto: serve para receber empenhos.
+ * O número é o seguinte ao maior já usado no exercício. Copia os critérios de uma rubrica OG existente (ou da primeira rubrica).
+ */
+export async function criarRubricaOutrosGastos(ano: number, descricao: string): Promise<number> {
+  const nome = descricao.trim();
+  if (!nome) throw new Error('Informe o nome da rubrica.');
+  const dados = await carregarProposta(ano);
+  if (dados.rubricas.some(r => r.descricao.trim().toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma rubrica com esse nome.');
+  const numero = Math.max(0, ...dados.rubricas.map(r => r.numero)) + 1;
+  if (numero > 99) throw new Error('O limite é de 99 rubricas por exercício.');
+  const modelo = dados.rubricas.find(r => r.destino === 'OG') || dados.rubricas[0];
+  const nova: RubricaProposta = {
+    ...(modelo || ({} as RubricaProposta)), numero, descricao: nome, valorPrevisto: 0, descontoGeral: 0, destino: 'OG', gastoAnterior: null, justificativa: null, justificativaValor: null,
+    valorModo: 'DIGITADO', zeroConfirmado: true, responsavel: null, descontoPlanilha: null, parcelaNavios: null, valorNavios: null, contaContabil: null,
+  };
+  await salvarRubricasProposta(ano, [nova]);
+  return numero;
+}

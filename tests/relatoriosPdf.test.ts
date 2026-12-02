@@ -24,7 +24,7 @@ describe('PDF dos gastos da BNIC', () => {
     const t0 = rel.tabelas[0];
     expect(t0.body.find(l => String(l[0]).includes('12 · Serviço de Varrição'))).toEqual(['   12 · Serviço de Varrição das Ruas', 'R$ 1.000,00', 'R$ 400,00', '40%', 'R$ 400,00', 'R$ 0,00']); // recebido: 500 × 800 ÷ (800 + 200)
     expect(t0.total![0]).toBe('Total das rubricas');
-    expect(rel.tabelas.map(t => t.titulo.split(' (')[0].split(' —')[0])).toEqual(['Previsto, empenhado e recebido por grupo', 'Empenhos sem rubrica', 'Consumo da própria base', 'Empenhos por fornecedor']);
+    expect(rel.tabelas.map(t => t.titulo.split(' (')[0].split(' —')[0])).toEqual(['Previsto, empenhado e recebido por grupo', 'Empenhos por categoria', 'Consumo da própria base', 'Empenhos por fornecedor']);
   });
   it('gera o PDF com cabeçalho, tabelas e paginação', () => {
     const { d, s } = texto(rel);

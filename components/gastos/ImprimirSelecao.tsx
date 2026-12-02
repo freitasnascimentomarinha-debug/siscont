@@ -53,8 +53,8 @@ export const ImprimirSelecao: React.FC<{
           </div>
         </section>
         {gastos.semRubrica.length > 0 && (
-          <section aria-label="Empenhos sem rubrica">
-            <h4 className="text-xs uppercase font-semibold text-slate-500 mb-1">Empenhos sem rubrica</h4>
+          <section aria-label="Empenhos por categoria">
+            <h4 className="text-xs uppercase font-semibold text-slate-500 mb-1">Empenhos por categoria</h4>
             {gastos.semRubrica.map(x => <Caixa key={x.categoria} marcado={sel.categorias.has(x.categoria)} onChange={() => onMudar({ ...sel, categorias: alternar(sel.categorias, x.categoria) })} rotulo={CATEGORIAS_SEM_RUBRICA[x.categoria] || x.categoria} detalhe={`${x.qtd} NE · ${brl(x.empenhado)}`} />)}
           </section>
         )}
