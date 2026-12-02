@@ -294,11 +294,13 @@ export const GastosBNIC: React.FC = () => {
                     <tbody className="divide-y divide-slate-100">{c.linhas.map(l => <tr key={l.rotulo}><td className="px-2 py-1.5">{l.rotulo}</td><td className="px-2 text-slate-500">{l.detalhe}</td><td className="px-2 text-right tabular-nums">{brl(l.valor)}</td></tr>)}
                       <tr className="bg-slate-100 font-bold"><td className="px-2 py-1.5" colSpan={2}>Total gasto pela BNIC</td><td className="px-2 text-right tabular-nums">{brl(c.total)}</td></tr></tbody></table>
                   <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded p-2 space-y-1" data-testid="como-ler-compilado">
-                    <p><b>Como ler a taxa condominial:</b> as OM pagam uma cota por mês (a taxa) para cobrir as rubricas; a BNIC também tem a cota dela, mas não emite fatura para si: ela paga do próprio caixa.</p>
-                    <p><b>Cota da BNIC no ano:</b> {brl(c.cotaFixa)} (a parte dela no rateio, fixa). <b>Pago do caixa nas rubricas:</b> {brl(c.linhas[0]?.valor || 0)} (o que foi empenhado menos o que as OM transferiram).</p>
-                    <p>{(c.linhas[0]?.valor || 0) + 0.005 < c.cotaFixa
-                      ? `A BNIC pagou até agora ${brl(c.cotaFixa - (c.linhas[0]?.valor || 0))} a menos que a cota anual dela: as rubricas ainda não foram todas empenhadas e/ou as OM pagaram a parte delas.`
-                      : `A BNIC pagou ${brl(c.acimaDaCota)} a mais que a cota dela: é estouro do previsto ou OM que não pagou a taxa.`}</p>
+                    <p><b>Como ler (rubricas da taxa):</b> a taxa é dividida entre as OM, e a BNIC tem a cota dela como qualquer uma, mas paga do próprio caixa.</p>
+                    <p>1) Da despesa já empenhada nas rubricas, <b>a parte que cabe à BNIC</b> é <b>{brl(c.suaParteNoEmpenhado)}</b> (a cota dela, proporcional ao que já foi gasto).</p>
+                    <p>2) Do caixa dela saiu <b>{brl(c.linhas[0]?.valor || 0)}</b> (empenhado menos o que as OM transferiram).</p>
+                    <p>{c.alemDaSuaParte > 0.005
+                      ? `3) Ou seja, a BNIC pagou ${brl(c.alemDaSuaParte)} além da parte dela: é o que cobriu de OM que não pagou a taxa, ou de empenho acima do previsto.`
+                      : '3) Ou seja, a BNIC pagou só a parte dela: as OM transferiram o que lhes cabia.'}</p>
+                    <p className="text-slate-500">A cota inteira do ano ({brl(c.cotaFixa)}) só é gasta quando as rubricas forem 100% empenhadas.</p>
                   </div>
                 </div>);
             })()}

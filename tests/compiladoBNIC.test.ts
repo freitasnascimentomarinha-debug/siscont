@@ -27,5 +27,22 @@ describe('o que a BNIC gastou (parte da própria base)', () => {
     expect(c.linhas.map(x => [x.rotulo, x.valor])).toEqual([['Rubricas da taxa (pago do caixa da BNIC)', 700], ['Água e Esgoto', 5000], ['Energia Elétrica', 2000]]);
     expect(c.total).toBe(7700);
     expect(c.cotaFixa).toBe(150); expect(c.acimaDaCota).toBe(550);   // pagou 700, cota 150: 550 a mais (estouro e OM que não pagaram)
+    expect(c.suaParteNoEmpenhado).toBe(195);                       // 150 × 1.300 ÷ 1.000: a parte da BNIC no que foi empenhado
+    expect(c.alemDaSuaParte).toBe(505);                            // pagou 700, a parte dela era 195: cobriu 505 dos outros
+  });
+});
+
+describe('a parte da BNIC no que já foi empenhado (exemplo simples)', () => {
+  it('prevê 100 (BNIC 20), empenhou 60: a parte da BNIC é 12; se as OM pagaram 48, a BNIC pagou 12 do caixa e só a parte dela', () => {
+    const rubricas = [R(1, 100, 100, 20)];
+    const g = montarGastos(rubricas, [S(1, 1, 60)], { de: '2026-01', ate: '2026-12' }, { tcRecebida: 48 });
+    const c = compiladoBNIC(g, []);
+    expect(c.suaParteNoEmpenhado).toBe(12); expect(g.totais.bnicPagou).toBe(12); expect(c.alemDaSuaParte).toBe(0);
+  });
+  it('se as OM pagaram só 30 dos 48 que deviam, a BNIC pagou 30 do caixa: 18 além da parte dela', () => {
+    const rubricas = [R(1, 100, 100, 20)];
+    const g = montarGastos(rubricas, [S(1, 1, 60)], { de: '2026-01', ate: '2026-12' }, { tcRecebida: 30 });
+    const c = compiladoBNIC(g, []);
+    expect(g.totais.bnicPagou).toBe(30); expect(c.alemDaSuaParte).toBe(18);
   });
 });
