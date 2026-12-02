@@ -124,7 +124,7 @@ export const CondominioRubrica: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {dados.outrosEmpenhos > 0 && <p className="px-3 py-2 text-xs text-slate-500">Empenhos de rebocadores (sem rubrica): {brl(dados.outrosEmpenhos)}.</p>}
+          {dados.outrosEmpenhos > 0 && <p className="px-3 py-2 text-xs text-slate-500">Empenhos de rebocadores: {brl(dados.outrosEmpenhos)}.</p>}
         </div>
       )}
     </div>
