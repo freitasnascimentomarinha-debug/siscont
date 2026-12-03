@@ -1,13 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Download, FileText, ListChecks } from 'lucide-react';
-import jsPDF from 'jspdf';
 // @ts-ignore - pacote xlsx sem tipos completos no build
-import * as XLSX from 'xlsx';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { FaturaPainel } from '../../utils/painel';
 import { Dimensao, LinhaGrupo, ROTULO_DIMENSAO, resumoPorDimensao } from '../../utils/painelAgrupar';
-import { cabecalhoCompacto, salvarPdf, tabelaPdf, tituloRelatorio } from '../../utils/pdfCabecalho';
 
 const brl = (n: number) => `R$ ${(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -29,7 +26,9 @@ export const ResumoGrupoModal: React.FC<{
   const total = linhas.reduce((s, l) => s + l.valor, 0), qtd = linhas.reduce((s, l) => s + l.qtd, 0);
   const maior = Math.max(...linhas.map(l => l.valor), 0.01);
 
-  const excel = () => {
+  // as bibliotecas de PDF e Excel só são baixadas quando o usuário exporta (a tela inicial abre sem elas)
+  const excel = async () => {
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(linhas.map(l => ({
       [ROTULO_DIMENSAO[dim]]: l.nome, Faturas: l.qtd, [rotuloValor]: l.valor, '% do total': l.pct,
       ...(ehSaldo ? { Vencido: l.vencido, 'A vencer': l.aVencer } : { Pago: l.pago, 'Em aberto': l.emAberto }),
@@ -37,7 +36,8 @@ export const ResumoGrupoModal: React.FC<{
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Resumo');
     XLSX.writeFile(wb, `${resumo.titulo.replace(/[^\wÀ-ú]+/g, '_')}_por_${dim}.xlsx`);
   };
-  const pdf = () => {
+  const pdf = async () => {
+    const [{ default: jsPDF }, { cabecalhoCompacto, salvarPdf, tabelaPdf, tituloRelatorio }] = await Promise.all([import('jspdf'), import('../../utils/pdfCabecalho')]);
     const doc = new jsPDF('l'); cabecalhoCompacto(doc);
     const y = tituloRelatorio(doc, `${resumo.titulo} — por ${ROTULO_DIMENSAO[dim].toLowerCase()}`, `Posição em ${hoje.split('-').reverse().join('/')}`, 26);
     tabelaPdf(doc, {

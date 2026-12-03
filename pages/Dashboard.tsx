@@ -1,10 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Download, FileText, HelpCircle, Landmark, RefreshCw, Receipt, Search, Wallet, X } from 'lucide-react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 // @ts-ignore - pacote xlsx sem tipos completos no build
-import * as XLSX from 'xlsx';
 import { db } from '../services/db';
 import { cadastroService } from '../services/cadastroService';
 import { listarPrecos } from '../services/faturamentoService';
@@ -18,9 +15,6 @@ import { FAIXAS_IDADE, FaturaPainel, Grupo, doGrupo, emAberto, faixaIdade, resum
 import { ComandoCad, OMCad, Rotulo, SetorCad, criarResolvedor } from '../utils/documentosOM';
 import { SeletorPublico, useClassificadorPublico, usePublico } from '../components/ui/SeletorPublico';
 import { OMTipo, ROTULO_PUBLICO, passaPublico } from '../utils/publico';
-import { TEMA, cabecalhoCompacto, fimDaTabela, salvarPdf, tabelaPdf, tituloRelatorio } from '../utils/pdfCabecalho';
-import { excelPainelInicial, pdfPainelInicial } from '../utils/exportPainelInicial';
-import { baixarBytes } from '../utils/baixarArquivo';
 import { ResumoAberto, ResumoGrupoModal } from '../components/painel/ResumoGrupoModal';
 import { FaturadoDividaPanel } from '../components/painel/FaturadoDivida';
 import { Dimensao } from '../utils/painelAgrupar';
@@ -244,8 +238,10 @@ export const Dashboard: React.FC = () => {
     return lista.faturas.filter(f => !b || `${f.numero} ${f.cliente} ${f.setor} ${f.tipo}`.toLowerCase().includes(b))
       .sort((x, y) => { const a1 = chave(x), b1 = chave(y); const c = typeof a1 === 'number' ? a1 - (b1 as number) : String(a1).localeCompare(String(b1)); return (ordem.asc ? c : -c) || y.saldo - x.saldo; });
   }, [lista, buscaLista, ordem, hoje]);
-  const exportarLista = () => {
+  // PDF e Excel só são baixados quando o usuário pede: a tela inicial abre sem carregar essas bibliotecas (e os brasões do PDF)
+  const exportarLista = async () => {
     if (!lista) return;
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(listaFiltrada.map(f => ({
       Fatura: f.numero, Cliente: f.cliente, Setor: f.setor, Comando: f.comando, Serviço: f.tipo, Competência: `${String(f.mes).padStart(2, '0')}/${f.ano}`,
       Emissão: br(f.emissao), Vencimento: br(f.vencimento), Valor: f.total, Pago: f.pago, 'Saldo em aberto': f.saldo, Contestada: f.contestada ? 'sim' : '',
@@ -261,10 +257,11 @@ export const Dashboard: React.FC = () => {
     };
   };
   const gerarPdfCompleto = async () => {
-    try { pdfPainelInicial(await dadosExport()); notify.success('PDF gerado.'); } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
+    try { const { pdfPainelInicial } = await import('../utils/exportPainelInicial'); pdfPainelInicial(await dadosExport()); notify.success('PDF gerado.'); } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
   };
   const gerarExcelCompleto = async () => {
     try {
+      const [{ excelPainelInicial }, { baixarBytes }] = await Promise.all([import('../utils/exportPainelInicial'), import('../utils/baixarArquivo')]);
       baixarBytes(await excelPainelInicial(await dadosExport()), `painel_inicial_${ano}_${hoje}.xlsx`);
       notify.success('Excel gerado.');
     } catch (e) { notify.fail('Não foi possível gerar o Excel', e); }
@@ -272,6 +269,7 @@ export const Dashboard: React.FC = () => {
   const exportarSaldosPDF = async () => {
     let d; try { d = await filtradasDet(); } catch (e) { notify.fail('Não foi possível preparar o extrato', e); return; }
     const documents = d.documents;
+    const [{ default: jsPDF }, { cabecalhoCompacto, fimDaTabela, salvarPdf, tabelaPdf, tituloRelatorio }] = await Promise.all([import('jspdf'), import('../utils/pdfCabecalho')]);
     const doc = new jsPDF('l');
     cabecalhoCompacto(doc);
     const yIni = tituloRelatorio(doc, 'Extrato de saldos disponíveis e faturas em aberto', `Posição em ${br(hoje)} · faturas em contestação fora do em aberto`, 26);
