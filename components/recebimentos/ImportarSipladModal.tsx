@@ -189,13 +189,13 @@ export const ImportarSipladModal: React.FC<{
         )}
         {saidasLidas.size > 0 && (
           <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900" role="note">
-            <b>{saidasLidas.size} solicitação(ões) são saída da BNIC</b> (a BNIC só aparece no débito e o crédito vai para outra UG: repasse/pagamento a outra UG). Não são recebimento
+            <b>{saidasLidas.size} solicitação(ões) são saída da BNIC</b> (o débito sai da UGR da BNIC e o crédito vai para outra UGR: repasse/pagamento a outra UG). Não são recebimento
             e vieram marcadas como <b>Não importar</b>, com o destino <b>Saída (repasse a outra UG)</b> já escolhido: desmarque “Não importar” nas que quiser registrar (elas não pagam fatura e entram no fluxo de caixa como saída).
           </div>
         )}
         {descartadas.length > 0 && (
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600" role="note">
-            <b>{descartadas.length} solicitação(ões) do relatório não creditam a BNIC nem são saída dela</b> (movimento interno da BNIC, como remanejamento e alteração de dados, devolução de saldo residual à OM, ou sem a BNIC nas células) e não são recebimentos: ignoradas.
+            <b>{descartadas.length} solicitação(ões) do relatório não são da conta da BNIC</b> (a UGR é de outra UG e a BNIC aparece só como UGE, ou é movimento interno da BNIC, como remanejamento e alteração de dados) e não são recebimentos nem saídas dela: ignoradas.
             <div className="font-mono mt-1 break-words">{descartadas.map(d => `${d.numero} (${d.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`).join(' · ')}</div>
           </div>
         )}

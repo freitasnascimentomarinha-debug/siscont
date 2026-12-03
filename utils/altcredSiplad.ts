@@ -246,17 +246,19 @@ export const creditaBNIC = (s: Pick<SolicitacaoAltcred, 'celulas' | 'tipoAlterac
   return cred.some(c => /\b40015\b/.test(String(c.ugr || '')) || (indeniza && /\b40015\b/.test(String(c.uge || ''))));
 };
 /**
- * O que é uma solicitação que NÃO credita a BNIC: SAÍDA (a BNIC aparece só no débito e o crédito vai para outra UG: repasse/pagamento a outra UG),
- * INTERNA (a BNIC está dos dois lados: remanejamento ou alteração de dados dela mesma) ou OUTRA (sem a BNIC em nenhuma célula).
+ * O que é uma solicitação que NÃO credita a BNIC. Vale a UGR (de quem é o dinheiro); a UGE é só quem executa e não torna o recurso da BNIC.
+ * SAÍDA: o débito sai da UGR da BNIC e o crédito vai para outra UGR (repasse/pagamento a outra UG).
+ * INTERNA: a UGR da BNIC está nos dois lados (remanejamento ou alteração de dados dela mesma).
+ * OUTRA: nenhuma UGR é da BNIC (é recurso de outra UG; a BNIC aparece só como UGE ou nem aparece): não é da conta da BNIC.
  */
 export type NaturezaForaDoRecebimento = 'SAIDA' | 'INTERNA' | 'OUTRA';
 export const naturezaForaDoRecebimento = (s: Pick<SolicitacaoAltcred, 'celulas'>): NaturezaForaDoRecebimento => {
-  const bnic = (c: { ugr?: string; uge?: string }) => /\b40015\b/.test(`${c.ugr || ''} ${c.uge || ''}`);
-  const deb = s.celulas.filter(c => c.tipo === 'DEBITO').some(bnic), cred = s.celulas.filter(c => c.tipo === 'CREDITO').some(bnic);
+  const ugrBNIC = (c: { ugr?: string }) => /\b40015\b/.test(String(c.ugr || ''));
+  const deb = s.celulas.filter(c => c.tipo === 'DEBITO').some(ugrBNIC), cred = s.celulas.filter(c => c.tipo === 'CREDITO').some(ugrBNIC);
   return deb && cred ? 'INTERNA' : deb ? 'SAIDA' : 'OUTRA';
 };
 /**
- * Separa o que a BNIC recebeu do que não é recebimento dela. As saídas (BNIC só no débito: repasse/pagamento a outra UG) continuam
+ * Separa o que a BNIC recebeu do que não é recebimento dela. As saídas (débito na UGR da BNIC, crédito a outra UGR) continuam
  * disponíveis em `saidas`, para a tela oferecer o cadastro como "saída"; o resto fica só em `descartadas` (informado, não importado).
  */
 export function separarCreditoBNIC<T extends Pick<SolicitacaoAltcred, 'celulas' | 'tipoAlteracao'>>(sols: T[]) {

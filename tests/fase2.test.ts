@@ -300,13 +300,13 @@ describe('relatório do SIPLAD com várias solicitações (prefixos novos, receb
     const r = separarCreditoBNIC([{ tipoAlteracao: 'x', celulas: [cel('CREDITO', '40015', '40015')] }, { tipoAlteracao: 'x', celulas: [cel('CREDITO', '41000', '41000')] }]);
     expect([r.lidas.length, r.descartadas.length]).toEqual([1, 1]);
   });
-  it('o que não credita a BNIC é saída (BNIC só no débito), interna (nos dois lados) ou outra; as saídas ficam disponíveis para cadastro', () => {
-    const saida = { tipoAlteracao: 'Indenização Serviços Prestados', celulas: [cel('DEBITO', '18000 - SecNSNQ', '40015 - BNIC'), cel('CREDITO', '23000 - CASNAV', '20305 - CTMRJ')] };
-    const interna = { tipoAlteracao: 'Remanejamento', celulas: [cel('DEBITO', '91536 - SHUMAITA', '40015 - BNIC'), cel('CREDITO', '91536 - SHUMAITA', '40015 - BNIC')] };
-    const outra = { tipoAlteracao: 'x', celulas: [cel('DEBITO', '41000 - AMRJ', '41000 - AMRJ'), cel('CREDITO', '44021 - CMS', '44021 - CMS')] };
-    expect([saida, interna, outra].map(naturezaForaDoRecebimento)).toEqual(['SAIDA', 'INTERNA', 'OUTRA']);
-    const r = separarCreditoBNIC([saida, interna, outra]);
-    expect([r.lidas.length, r.descartadas.length, r.saidas.length]).toEqual([0, 3, 1]);
+  it('o que não credita a BNIC é saída (débito na UGR da BNIC), interna (UGR da BNIC nos dois lados) ou de outra UG (BNIC só como UGE); só a saída fica disponível para cadastro', () => {
+    const saida = { tipoAlteracao: 'Alteração de Dados', celulas: [cel('DEBITO', '40015 - BNIC', '40015 - BNIC'), cel('CREDITO', '49000 - DCTIM', '49000 - DCTIM')] };
+    const interna = { tipoAlteracao: 'Remanejamento', celulas: [cel('DEBITO', '40015 - BNIC', '40015 - BNIC'), cel('CREDITO', '40015 - BNIC', '40015 - BNIC')] };
+    const deOutraUG = { tipoAlteracao: 'Indenização Serviços Prestados', celulas: [cel('DEBITO', '18000 - SecNSNQ', '40015 - BNIC'), cel('CREDITO', '23000 - CASNAV', '20305 - CTMRJ')] };   // G484.2026.AC.00721
+    expect([saida, interna, deOutraUG].map(naturezaForaDoRecebimento)).toEqual(['SAIDA', 'INTERNA', 'OUTRA']);
+    const r = separarCreditoBNIC([saida, interna, deOutraUG]);
+    expect([r.lidas.length, r.descartadas.length, r.saidas.length]).toEqual([1, 2, 1]);   // a interna tem crédito na UGR da BNIC: segue como lida
     expect(r.saidas[0]).toBe(saida);
   });
   it('solicitação que continua na página seguinte: as páginas são unidas e a data em que ficou "Processada" vem do trâmite da 2ª página', () => {
