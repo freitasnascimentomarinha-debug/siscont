@@ -78,6 +78,7 @@ export const ImportarSipladModal: React.FC<{
   const [gravando, setGravando] = useState(false);
   const [semSolicitacao, setSemSolicitacao] = useState<string[]>([]);
   const [descartadas, setDescartadas] = useState<SolicitacaoAltcred[]>([]);
+  const [saidasLidas, setSaidasLidas] = useState<Set<string>>(new Set());
   const [ignorados, setIgnorados] = useState<Set<number>>(new Set());
   // destino escolhido por linha: o padrão (pagar faturas) não precisa de escolha; adiantamento ou outros serviços (não paga fatura, com finalidade opcional)
   const [destino, setDestino] = useState<Record<number, 'ADIANTAMENTO' | 'OUTROS' | 'SAIDA'>>({});
@@ -113,18 +114,23 @@ export const ImportarSipladModal: React.FC<{
     try {
       const sols: SolicitacaoAltcred[] = [];
       const fora: SolicitacaoAltcred[] = [];
+      // saídas (a BNIC só no débito, crédito a outra UG): entram na lista como "Não importar", já com o destino "Saída (repasse a outra UG)"
+      const saidas = new Set<string>();
       const vazios: string[] = [];
       for (const f of Array.from(files)) {
         const lido = lerSolicitacoesDetalhado(await itensDoPdf(await lerArquivo(f)));
         if (!lido.lidas.length && !lido.descartadas.length) vazios.push(f.name);
-        sols.push(...lido.lidas); fora.push(...lido.descartadas);
+        sols.push(...lido.lidas, ...lido.saidas); lido.saidas.forEach(s => saidas.add(s.numero));
+        fora.push(...lido.descartadas.filter(d => !lido.saidas.includes(d)));
       }
       setSemSolicitacao(vazios); setDescartadas(fora);
       // do mais antigo para o mais novo (também é a ordem em que são gravadas)
       const plano = planejarImportacaoSiplad(ordenarPorAntiguidade(sols), documentos, await carregarCadastro());
-      setItens(plano); setDestino({}); setFinalidade({}); setPendencia({}); setPagarDepois({});
-      // devolvida, cancelada e não processada não são recebimento: já vêm como "Não importar" (dá para trocar)
-      setIgnorados(new Set(plano.map((p, k) => (classificarSituacao(p.sol.situacao).importarPadrao ? -1 : k)).filter(k => k >= 0)));
+      setItens(plano); setFinalidade({}); setPendencia({}); setPagarDepois({});
+      setDestino(Object.fromEntries(plano.map((p, k) => [k, saidas.has(p.sol.numero) ? 'SAIDA' : undefined]).filter(([, v]) => v)) as Record<number, 'SAIDA'>);
+      // devolvida, cancelada e não processada não são recebimento, nem as saídas (repasse a outra UG): já vêm como "Não importar" (dá para trocar)
+      setIgnorados(new Set(plano.map((p, k) => (classificarSituacao(p.sol.situacao).importarPadrao && !saidas.has(p.sol.numero) ? -1 : k)).filter(k => k >= 0)));
+      setSaidasLidas(saidas);
     } catch (e) {
       notify.fail('Não foi possível ler o PDF', e);
     } finally {
@@ -145,7 +151,7 @@ export const ImportarSipladModal: React.FC<{
       }));
       notify.success(`${n} ALTCRED gravada(s) a partir do SIPLAD.`);
       const pagar = itens.filter((_, k) => pagarDepois[k] && !ignorados.has(k) && pendencia[k] === undefined && destino[k] !== 'OUTROS' && destino[k] !== 'SAIDA').map(i => i.sol.numero);
-      setItens([]); setDescartadas([]);
+      setItens([]); setDescartadas([]); setSaidasLidas(new Set());
       await onGravado();
       onClose();
       if (pagar.length && onPagarDepois) onPagarDepois(pagar);
@@ -154,7 +160,7 @@ export const ImportarSipladModal: React.FC<{
     } finally { setGravando(false); }
   };
 
-  const fechar = () => { setItens([]); setSemSolicitacao([]); setDescartadas([]); setIgnorados(new Set()); setDestino({}); setFinalidade({}); setPendencia({}); onClose(); };
+  const fechar = () => { setItens([]); setSemSolicitacao([]); setDescartadas([]); setSaidasLidas(new Set()); setIgnorados(new Set()); setDestino({}); setFinalidade({}); setPendencia({}); onClose(); };
 
   return (
     <Modal isOpen={aberto} onClose={fechar} title="Importar ALTCRED do SIPLAD (PDF)" maxWidth="max-w-5xl"
@@ -181,9 +187,15 @@ export const ImportarSipladModal: React.FC<{
         {semSolicitacao.length > 0 && (
           <p className="text-sm text-amber-700">Nenhuma solicitação encontrada em: {semSolicitacao.join(', ')}.</p>
         )}
+        {saidasLidas.size > 0 && (
+          <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900" role="note">
+            <b>{saidasLidas.size} solicitação(ões) são saída da BNIC</b> (a BNIC só aparece no débito e o crédito vai para outra UG: repasse/pagamento a outra UG). Não são recebimento
+            e vieram marcadas como <b>Não importar</b>, com o destino <b>Saída (repasse a outra UG)</b> já escolhido: desmarque “Não importar” nas que quiser registrar (elas não pagam fatura e entram no fluxo de caixa como saída).
+          </div>
+        )}
         {descartadas.length > 0 && (
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600" role="note">
-            <b>{descartadas.length} solicitação(ões) do relatório não creditam a BNIC</b> (ex.: compras no exterior, pagamentos da BNIC a outras UG) e não são recebimentos: ignoradas.
+            <b>{descartadas.length} solicitação(ões) do relatório não creditam a BNIC nem são saída dela</b> (movimento interno da BNIC, como remanejamento e alteração de dados, devolução de saldo residual à OM, ou sem a BNIC nas células) e não são recebimentos: ignoradas.
             <div className="font-mono mt-1 break-words">{descartadas.map(d => `${d.numero} (${d.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`).join(' · ')}</div>
           </div>
         )}

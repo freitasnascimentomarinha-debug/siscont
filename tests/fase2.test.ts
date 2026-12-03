@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lerSolicitacao, lerSolicitacoesDetalhado, creditaBNIC, separarCreditoBNIC, RE_ALTCRED, ItemPdf, valorBR, dataIso } from '../utils/altcredSiplad';
+import { lerSolicitacao, lerSolicitacoesDetalhado, creditaBNIC, naturezaForaDoRecebimento, separarCreditoBNIC, RE_ALTCRED, ItemPdf, valorBR, dataIso } from '../utils/altcredSiplad';
 import { proporBaixa, validarBaixa, FaturaCandidata } from '../utils/baixaAssistida';
 import { montarExtrato, comSubtotais } from '../utils/extrato';
 import { avaliarPontos } from '../utils/pontosAtencao';
@@ -299,6 +299,15 @@ describe('relatório do SIPLAD com várias solicitações (prefixos novos, receb
     expect(creditaBNIC({ tipoAlteracao: 'Alteração de Dados', celulas: [] })).toBe(true);                                                                                                    // sem células lidas: mantém
     const r = separarCreditoBNIC([{ tipoAlteracao: 'x', celulas: [cel('CREDITO', '40015', '40015')] }, { tipoAlteracao: 'x', celulas: [cel('CREDITO', '41000', '41000')] }]);
     expect([r.lidas.length, r.descartadas.length]).toEqual([1, 1]);
+  });
+  it('o que não credita a BNIC é saída (BNIC só no débito), interna (nos dois lados) ou outra; as saídas ficam disponíveis para cadastro', () => {
+    const saida = { tipoAlteracao: 'Indenização Serviços Prestados', celulas: [cel('DEBITO', '18000 - SecNSNQ', '40015 - BNIC'), cel('CREDITO', '23000 - CASNAV', '20305 - CTMRJ')] };
+    const interna = { tipoAlteracao: 'Remanejamento', celulas: [cel('DEBITO', '91536 - SHUMAITA', '40015 - BNIC'), cel('CREDITO', '91536 - SHUMAITA', '40015 - BNIC')] };
+    const outra = { tipoAlteracao: 'x', celulas: [cel('DEBITO', '41000 - AMRJ', '41000 - AMRJ'), cel('CREDITO', '44021 - CMS', '44021 - CMS')] };
+    expect([saida, interna, outra].map(naturezaForaDoRecebimento)).toEqual(['SAIDA', 'INTERNA', 'OUTRA']);
+    const r = separarCreditoBNIC([saida, interna, outra]);
+    expect([r.lidas.length, r.descartadas.length, r.saidas.length]).toEqual([0, 3, 1]);
+    expect(r.saidas[0]).toBe(saida);
   });
   it('solicitação que continua na página seguinte: as páginas são unidas e a data em que ficou "Processada" vem do trâmite da 2ª página', () => {
     // 1ª página corta o trâmite depois da primeira linha (o resto do histórico não coube e foi para a página seguinte)

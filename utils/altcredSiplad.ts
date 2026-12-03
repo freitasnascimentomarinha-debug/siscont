@@ -245,12 +245,26 @@ export const creditaBNIC = (s: Pick<SolicitacaoAltcred, 'celulas' | 'tipoAlterac
   const indeniza = /indeniza/i.test(s.tipoAlteracao || '');
   return cred.some(c => /\b40015\b/.test(String(c.ugr || '')) || (indeniza && /\b40015\b/.test(String(c.uge || ''))));
 };
-/** Separa o que a BNIC recebeu do que não é recebimento dela (compras no exterior, pagamentos da própria BNIC a outras UG...). */
+/**
+ * O que é uma solicitação que NÃO credita a BNIC: SAÍDA (a BNIC aparece só no débito e o crédito vai para outra UG: repasse/pagamento a outra UG),
+ * INTERNA (a BNIC está dos dois lados: remanejamento ou alteração de dados dela mesma) ou OUTRA (sem a BNIC em nenhuma célula).
+ */
+export type NaturezaForaDoRecebimento = 'SAIDA' | 'INTERNA' | 'OUTRA';
+export const naturezaForaDoRecebimento = (s: Pick<SolicitacaoAltcred, 'celulas'>): NaturezaForaDoRecebimento => {
+  const bnic = (c: { ugr?: string; uge?: string }) => /\b40015\b/.test(`${c.ugr || ''} ${c.uge || ''}`);
+  const deb = s.celulas.filter(c => c.tipo === 'DEBITO').some(bnic), cred = s.celulas.filter(c => c.tipo === 'CREDITO').some(bnic);
+  return deb && cred ? 'INTERNA' : deb ? 'SAIDA' : 'OUTRA';
+};
+/**
+ * Separa o que a BNIC recebeu do que não é recebimento dela. As saídas (BNIC só no débito: repasse/pagamento a outra UG) continuam
+ * disponíveis em `saidas`, para a tela oferecer o cadastro como "saída"; o resto fica só em `descartadas` (informado, não importado).
+ */
 export function separarCreditoBNIC<T extends Pick<SolicitacaoAltcred, 'celulas' | 'tipoAlteracao'>>(sols: T[]) {
-  return { lidas: sols.filter(creditaBNIC), descartadas: sols.filter(s => !creditaBNIC(s)) };
+  const descartadas = sols.filter(s => !creditaBNIC(s));
+  return { lidas: sols.filter(creditaBNIC), descartadas, saidas: descartadas.filter(s => naturezaForaDoRecebimento(s) === 'SAIDA') };
 }
 
-export interface LeituraSiplad { lidas: SolicitacaoAltcred[]; descartadas: SolicitacaoAltcred[]; continuacoes: number[] }
+export interface LeituraSiplad { lidas: SolicitacaoAltcred[]; descartadas: SolicitacaoAltcred[]; saidas: SolicitacaoAltcred[]; continuacoes: number[] }
 /**
  * Lê todas as páginas: o que credita a BNIC fica em `lidas`; o resto em `descartadas` (informado na tela). Página que continua a
  * solicitação anterior (sem cabeçalho, só com mais células) vira aviso na solicitação: o total lido pode estar incompleto.

@@ -264,7 +264,7 @@ function planilhaPagamento() {
 }
 
 /** PDF fictício no leiaute da "Solicitação de Alteração de Crédito" do SIPLAD (posições como no original). */
-function pdfSiplad(situacao = 'Processada', numero = 'Z999.2026.AC.00001') {
+function pdfSiplad(situacao = 'Processada', numero = 'Z999.2026.AC.00001', saida = false) {
   const { jsPDF } = require(path.join(__dirname, '../../node_modules/jspdf/dist/jspdf.node.min.js'));
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   doc.setFontSize(8);
@@ -282,12 +282,12 @@ function pdfSiplad(situacao = 'Processada', numero = 'Z999.2026.AC.00001') {
    ['Solicito manter o valor em dolares. Centro de custo B6.16.04.', 23, 468], ['Ultima linha da observacao completa.', 23, 456],
    ['Célula de Débito (CDD)', 245, 444],
    ['Moeda', 24, 427], ['PTRES', 63, 427], ['UO', 114, 427], ['Esfera', 147, 427], ['FR', 201, 427], ['ND', 255, 427], ['Plano Interno', 305, 427], ['UGR', 389, 427], ['UGE', 439, 427], ['Valor a Debitar', 494, 427],
-   ['12345 -', 384, 410], ['1000000000', 181, 405], ['99999 -', 434, 405],
-   ['R$', 32, 399], ['111111', 63, 399], ['22222', 108, 399], ['1', 158, 399], ['33903900', 241, 399], ['X.1.TESTE.0', 294, 399], ['ComTeste', 375, 399], ['1.000,00', 502, 399], ['UGETESTE', 434, 394],
+   ['12345 -', 384, 410], ['1000000000', 181, 405], [saida ? '40015 -' : '99999 -', 434, 405],
+   ['R$', 32, 399], ['111111', 63, 399], ['22222', 108, 399], ['1', 158, 399], ['33903900', 241, 399], ['X.1.TESTE.0', 294, 399], ['ComTeste', 375, 399], ['1.000,00', 502, 399], [saida ? 'BNIC' : 'UGETESTE', 434, 394],
    ['Células de Crédito (CDC)', 241, 364],
    ['Moeda', 24, 347], ['PTRES', 63, 347], ['UO', 114, 347], ['Esfera', 147, 347], ['FR', 201, 347], ['ND', 255, 347], ['Plano Interno', 305, 347], ['UGR', 389, 347], ['UGE', 439, 347], ['Valor a Creditar', 493, 347],
-   ['1000000000', 181, 330], ['40015 -', 384, 330], ['40015 -', 434, 330],
-   ['R$', 32, 325], ['111111', 63, 325], ['22222', 108, 325], ['1', 158, 325], ['33903900', 241, 325], ['R.TESTE.0', 296, 325], ['1.000,00', 502, 325], ['BNIC', 388, 320], ['BNIC', 438, 320],
+   ['1000000000', 181, 330], [saida ? '51212 -' : '40015 -', 384, 330], [saida ? '51212 -' : '40015 -', 434, 330],
+   ['R$', 32, 325], ['111111', 63, 325], ['22222', 108, 325], ['1', 158, 325], ['33903900', 241, 325], ['R.TESTE.0', 296, 325], ['1.000,00', 502, 325], [saida ? 'BHMN' : 'BNIC', 388, 320], [saida ? 'BHMN' : 'BNIC', 438, 320],
    ['Valor Total a Creditar', 383, 305], ['1.000,00', 501, 305],
    ['Histórico Trâmite', 260, 272],
    ['OM', 48, 215], ['FULANO', 227, 215], ['10/03/2026', 300, 215],
@@ -3338,6 +3338,21 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByText('Não está ligado ao cadastro').count() === 0, 'documento com o cliente igual ao nome da OM aparece "Ligado ao cadastro" (sem o aviso de não ligado)');
     await page.getByLabel('Cliente', { exact: true }).fill('Cliente que não existe');
     ok(await page.getByText('Não está ligado ao cadastro').isVisible(), 'texto que não é de nenhuma OM continua avisando');
+  });
+
+  await cenario('SIPLAD: ALTCRED em que a BNIC só aparece no débito (saída) vem na lista e pode ser cadastrada como saída', [pdfSiplad('Processada', 'Z999.2026.AC.00040'), pdfSiplad('Processada', 'Z999.2026.AC.00041', true)], async (page, db, arquivos) => {
+    await page.getByRole('button', { name: 'Créditos recebidos', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Importar ALTCRED do PDF do SIPLAD' }).click();
+    await page.locator('input[type=file][accept*="pdf"]').setInputFiles(arquivos);
+    await page.getByText('Z999.2026.AC.00040').first().waitFor({ timeout: 20000 });
+    ok(await page.getByText('Z999.2026.AC.00041').first().isVisible(), 'a ALTCRED em que a BNIC só está no débito (crédito a outra UG) aparece na lista, em vez de sumir');
+    ok(await page.getByLabel('Ação para Z999.2026.AC.00041').inputValue() === 'IGNORAR', 'a saída vem como "Não importar" (não é recebimento)');
+    ok(await page.getByText(/1 solicitação\(ões\) são saída da BNIC/).isVisible(), 'avisa que há 1 solicitação que é saída da BNIC');
+    await page.getByLabel('Ação para Z999.2026.AC.00041').selectOption('SAIDA');
+    await page.getByRole('button', { name: 'Gravar', exact: true }).click();
+    await page.getByText(/ALTCRED gravada\(s\) a partir do SIPLAD/).waitFor();
+    const d41 = db.received_documents.find(d => d.document_number === 'Z999.2026.AC.00041');
+    ok(d41 && d41.operation === 'SAIDA' && d41.aguardando === false, 'gravada como saída (repasse a outra UG)');
   });
 
   await cenario('SIPLAD: destino de cada ALTCRED (pagar faturas, adiantamento ou outros serviços) e o que cada setor vê', [pdfSiplad('Processada', 'Z999.2026.AC.00010'), pdfSiplad('Devolvido à origem', 'Z999.2026.AC.00011'), pdfSiplad('Processada', 'Z999.2026.AC.00012')], async (page, db, arquivos) => {
