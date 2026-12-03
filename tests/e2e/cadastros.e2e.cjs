@@ -308,6 +308,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     console.log(`\n▶ ${nome}`);
     const db = novoBanco(); const log = [];
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'America/Sao_Paulo', locale: 'pt-BR' });
+    // os testes partem de "todos os anos" (o padrão do sistema agora é o ano anterior + atual; o cenário da janela escolhe o ano na tela)
+    await ctx.addInitScript(() => { try { if (!window.localStorage.getItem('siscont.exercicio.desde')) window.localStorage.setItem('siscont.exercicio.desde', 'todos'); } catch { /* sem storage */ } });
     const page = await ctx.newPage();
     const erros = [];
     page.on('pageerror', e => erros.push(e.message));

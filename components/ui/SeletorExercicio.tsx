@@ -3,7 +3,7 @@ import { History } from 'lucide-react';
 import { anoCorrente, exercicio, useExercicio } from '../../services/exercicio';
 
 /**
- * Quantos anos de faturas as telas carregam. "Todos os anos" é o padrão (tudo como sempre foi).
+ * Quantos anos de faturas as telas carregam. O padrão é o ano anterior e o atual (mais rápido); "Todos os anos" é escolha do usuário.
  * Com uma janela, entram as faturas dos anos escolhidos E as que ainda têm saldo em aberto ou contestação (de qualquer ano),
  * mais os documentos e baixas ligados a elas: o que vale dinheiro nunca some. Fica guardado só neste navegador.
  */
