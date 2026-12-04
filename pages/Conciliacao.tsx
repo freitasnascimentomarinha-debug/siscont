@@ -24,6 +24,8 @@ const sel = 'text-sm border border-slate-300 rounded-md px-2 py-1.5 bg-white foc
 
 interface Quadro { titulo: string; colunas: string[]; linhas: { sub?: boolean; c: string[]; nota?: string }[]; total: string[] }
 
+const ROTULO_EXPLICACAO = { PENDENCIA: 'ALTCRED com pendência (fora do saldo até resolver)', OUTROS: 'ALTCRED de outros serviços (não paga fatura)', SAIDA: 'ALTCRED de saída (repasse a outra UG)' } as const;
+
 /** Resumo da conciliação (vai na tela, no PDF e no Excel). */
 function linhasResumo(e: Extrato): [string, string][] {
   const r = e.resumo;
@@ -34,6 +36,9 @@ function linhasResumo(e: Extrato): [string, string][] {
     ['(=) Saldo das ALTCRED pela conta', brl(r.saldoCalculado)],
     ['Saldo das ALTCRED no sistema', brl(r.saldoInformado)],
     ['Diferença', Math.abs(r.diferenca) < 0.01 ? 'fecha (R$ 0,00)' : brl(r.diferenca)],
+    // de onde vem a diferença: ALTCRED que conta no recebido, mas não tem saldo para pagar fatura
+    ...r.explicacoes.map((x): [string, string] => [`   ↳ ${ROTULO_EXPLICACAO[x.tipo]}: ${x.numero}${x.motivo ? ` (${x.motivo})` : ''}`, brl(-x.valor)]),
+    ...(r.explicacoes.length ? [['   ↳ Diferença sem explicação', Math.abs(r.semExplicacao) < 0.01 ? 'R$ 0,00 (a diferença é só isso)' : brl(r.semExplicacao)] as [string, string]] : []),
     ['Faturas da OM pagas por outros pagadores', brl(r.pagoPorOutros)],
     ['Faturas em aberto (vencido / a vencer)', `${brl(e.totais.abertas)} (${brl(e.totais.vencido)} / ${brl(e.totais.aVencer)})`],
   ];
@@ -166,7 +171,7 @@ export const Conciliacao: React.FC = () => {
     const doAno = (d: ReceivedDocument) => usandoAltcred || exercicio === 'todos' || String(d.exercicio ?? d.date?.slice(0, 4)) === exercicio;
     const fatDoAno = (f: Invoice) => usandoAltcred || !abertasDoExercicio || exercicio === 'todos' || String(f.yearCompetence) === exercicio;
     // cliente e comando pelo cadastro (uma OM = um subtotal, mesmo que o documento tenha outra grafia)
-    const paraExtrato = (d: ReceivedDocument): DocExtrato => { const r = resolv.rotuloDoDocumento(d); return { id: d.id, numero: d.documentNumber, comando: r.comando, cliente: r.cliente, data: d.date, valor: d.totalValue, saldo: d.availableValue, sobraAdiantamento: d.sobraAdiantamento, operacao: d.operation }; };
+    const paraExtrato = (d: ReceivedDocument): DocExtrato => { const r = resolv.rotuloDoDocumento(d); return { id: d.id, numero: d.documentNumber, comando: r.comando, cliente: r.cliente, data: d.date, valor: d.totalValue, saldo: d.availableValue, sobraAdiantamento: d.sobraAdiantamento, operacao: d.operation, pendencia: d.pendencia }; };
     const clienteFatura = (f: Invoice) => (f.omId && omDe.get(f.omId)?.nome) || f.client;
     const setorFatura = (f: Invoice) => { const o = f.omId ? omDe.get(f.omId) : undefined; return o ? resolv.rotuloDaOM(o).setor : f.sector; };
     const docPorId = new Map(docs.map(d => [d.id, d]));
@@ -193,7 +198,7 @@ export const Conciliacao: React.FC = () => {
   const subtitulo = usandoAltcred ? `Filtrado por ALTCRED (qualquer exercício) · saldo, usos e faturas pagas · gerado em ${dataBR(hoje)}`
     : `Exercício ${exercicio === 'todos' ? 'todos' : exercicio} · faturas em aberto ${abertasDoExercicio && exercicio !== 'todos' ? `só de ${exercicio}` : 'de qualquer exercício'} · pagamentos de qualquer pagador · gerado em ${dataBR(hoje)}`;
   const nomeArq = usandoAltcred ? `extrato_altcred_${alvos.join('_').replace(/[^A-Z0-9_.]/g, '').slice(0, 60)}` : escopos.length ? `extrato_${soExtra && escopos.length > 2 ? 'extra_mb' : ''}${escopos.map(e => e.rotulo.split(' - ')[0]).join('_').slice(0, 60)}_${exercicio}` : 'extrato';
-  const fecha = extrato ? Math.abs(extrato.resumo.diferenca) < 0.01 : true;
+  const fecha = extrato ? Math.abs(extrato.resumo.semExplicacao) < 0.01 : true;   // fecha quando toda a diferença vem de ALTCRED fora do saldo (explicadas no resumo)
 
   const exportarPdf = () => {
     if (!extrato) return;
@@ -307,7 +312,7 @@ export const Conciliacao: React.FC = () => {
 
           <section className={`rounded-lg border overflow-hidden ${fecha ? 'border-emerald-200' : 'border-red-300'}`} aria-label="Resumo da conciliação">
             <h3 className={`px-4 py-2 text-sm font-semibold flex items-center gap-2 ${fecha ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-900'}`}>
-              {fecha ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />} Resumo da conciliação {fecha ? '— fecha' : '— não fecha: confira as baixas das ALTCRED'}
+              {fecha ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />} Resumo da conciliação {fecha ? (extrato && Math.abs(extrato.resumo.diferenca) >= 0.01 ? '— fecha: a diferença vem de ALTCRED fora do saldo (explicadas abaixo)' : '— fecha') : '— não fecha: confira as baixas das ALTCRED'}
             </h3>
             <table className="min-w-full text-sm bg-white"><tbody className="divide-y divide-slate-100">
               {resumoLinhas.map(([r, v], i) => (

@@ -5,6 +5,8 @@
 export interface DocExtrato {
   id: string; numero: string; comando: string; cliente: string; data: string; valor: number; saldo: number;
   sobraAdiantamento?: boolean; operacao: string;
+  /** pendência a verificar (a ALTCRED está registrada, mas fora do saldo até resolver) */
+  pendencia?: string | null;
 }
 export interface FaturaExtrato { id: string; numero: string; setor: string; cliente: string; saldo: number; cancelada?: boolean; vencimento?: string; contestada?: boolean }
 export interface BaixaExtrato { documentId: string; invoiceId: string; valor: number; adiantamento: boolean }
@@ -12,6 +14,8 @@ export interface BaixaExtrato { documentId: string; invoiceId: string; valor: nu
 export interface InfoFatura { numero: string; cliente?: string; cancelada?: boolean }
 
 export interface LinhaUso { data: string; cliente: string; altcred: string; fatura: string; clienteFatura: string; valor: number; outraOM: boolean; outroPagador: boolean }
+/** ALTCRED que entra no "recebido" mas não gera saldo para pagar fatura: explica uma diferença negativa na conciliação. */
+export interface ExplicacaoDiferenca { tipo: 'PENDENCIA' | 'OUTROS' | 'SAIDA'; numero: string; valor: number; motivo?: string }
 export interface Extrato {
   saldoAltcred: { comando: string; cliente: string; numero: string; valor: number; saldo: number }[];
   adiantamentos: LinhaUso[];
@@ -21,6 +25,8 @@ export interface Extrato {
   resumo: {
     recebido: number; usadoProprias: number; usadoOutras: number; saldoCalculado: number; saldoInformado: number; diferenca: number;
     pagoPorOutros: number;
+    /** de onde vem a diferença: ALTCRED que está no "recebido" mas não tem saldo (pendência, outros serviços, saída) e a parte que continua sem explicação */
+    explicacoes: ExplicacaoDiferenca[]; semExplicacao: number;
   };
   totais: { valorAltcred: number; saldoAltcred: number; adiantamentos: number; pagas: number; abertas: number; vencido: number; aVencer: number; contestado: number };
 }
@@ -83,11 +89,20 @@ export function montarExtrato(docs: DocExtrato[], faturas: FaturaExtrato[], baix
   const usadoOutras = soma(dosDocs.filter(b => !faturasEscopo.has(b.invoiceId)), b => b.valor);
   const saldoCalculado = r2(recebido - usadoProprias - usadoOutras);
   const saldoInformado = soma(docs, d => d.saldo);
+  // ALTCRED sem saldo por regra: com pendência, outros serviços (não paga fatura) e saída (repasse): contam no recebido, mas não no saldo do sistema
+  const explicacoes: ExplicacaoDiferenca[] = docs.map((d): ExplicacaoDiferenca | null => {
+    const tipo = d.pendencia?.trim() ? 'PENDENCIA' : d.operacao === 'OUTROS' ? 'OUTROS' : d.operacao === 'SAIDA' ? 'SAIDA' : null;
+    if (!tipo) return null;
+    const naoUsado = r2(d.valor - soma(dosDocs.filter(b => b.documentId === d.id), b => b.valor));
+    return naoUsado > 0.005 ? { tipo, numero: d.numero, valor: naoUsado, motivo: tipo === 'PENDENCIA' ? d.pendencia!.trim() : undefined } : null;
+  }).filter((x): x is ExplicacaoDiferenca => !!x);
+  const diferenca = r2(saldoInformado - saldoCalculado);
+  const semExplicacao = r2(diferenca + soma(explicacoes, x => x.valor));
   const pagoPorOutros = soma(baixas.filter(b => valida(b) && faturasEscopo.has(b.invoiceId) && !docsEscopo.has(b.documentId)), b => b.valor);
 
   return {
     saldoAltcred, adiantamentos, pagas, abertas,
-    resumo: { recebido, usadoProprias, usadoOutras, saldoCalculado, saldoInformado, diferenca: r2(saldoInformado - saldoCalculado), pagoPorOutros },
+    resumo: { recebido, usadoProprias, usadoOutras, saldoCalculado, saldoInformado, diferenca, pagoPorOutros, explicacoes, semExplicacao },
     totais: {
       valorAltcred: soma(saldoAltcred, x => x.valor), saldoAltcred: soma(saldoAltcred, x => x.saldo),
       adiantamentos: soma(adiantamentos, x => x.valor), pagas: soma(pagas, x => x.valor), abertas: soma(abertas, x => x.saldo),

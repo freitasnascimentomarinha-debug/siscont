@@ -271,7 +271,7 @@ describe('extrato: usos das ALTCRED da OM em faturas de outras OM, resumo e fatu
     expect(e.pagas.some(p => p.fatura === '41000-TC-01-2026-001-0')).toBe(false); // baixa em fatura cancelada fica fora
   });
   it('resumo: recebido − usado nas próprias − usado em outras = saldo, e o pago por outros pagadores', () => {
-    expect(e.resumo).toEqual({ recebido: 10000, usadoProprias: 3000, usadoOutras: 500, saldoCalculado: 6500, saldoInformado: 6500, diferenca: 0, pagoPorOutros: 5000 });
+    expect(e.resumo).toEqual({ recebido: 10000, usadoProprias: 3000, usadoOutras: 500, saldoCalculado: 6500, saldoInformado: 6500, diferenca: 0, pagoPorOutros: 5000, explicacoes: [], semExplicacao: 0 });
   });
   it('faturas em aberto com vencimento, atraso e contestada; totais de vencido, a vencer e contestado', () => {
     expect(e.abertas.map(a => [a.fatura, a.vencimento, a.atraso, a.contestada])).toEqual([['41000-AE-10-2026-001-0', '2026-10-15', 26, true], ['41000-TC-10-2026-002-0', '2026-12-15', 0, false]]);
@@ -308,6 +308,19 @@ describe('relatório do SIPLAD com várias solicitações (prefixos novos, receb
     const r = separarCreditoBNIC([saida, interna, deOutraUG]);
     expect([r.lidas.length, r.descartadas.length, r.saidas.length]).toEqual([1, 2, 1]);   // a interna tem crédito na UGR da BNIC: segue como lida
     expect(r.saidas[0]).toBe(saida);
+  });
+  it('conciliação: a diferença negativa é explicada pela ALTCRED com pendência (e por outros serviços/saída), que contam no recebido mas não no saldo', () => {
+    const doc = (id: string, numero: string, valor: number, saldo: number, extra: Partial<{ pendencia: string; operacao: string }> = {}) => ({ id, numero, comando: '18000', cliente: 'SecNSNQ', data: '2026-08-31', valor, saldo, operacao: 'PAGAMENTO', ...extra });
+    const docs = [doc('a', 'G484.2026.AC.00001', 1000, 400), doc('b', 'G484.2026.AC.00467', 3348.2, 0, { pendencia: 'Verificar altcred' }), doc('c', 'G484.2026.AC.00500', 500, 0, { operacao: 'OUTROS' })];
+    const fat = [{ id: 'f1', numero: '18000-AE-08-2026-001-0', setor: 'X', cliente: 'SecNSNQ', saldo: 0 }];
+    const e = montarExtrato(docs, fat, [{ documentId: 'a', invoiceId: 'f1', valor: 600, adiantamento: false }]);
+    expect(e.resumo.diferenca).toBe(-3848.2);                       // saldo no sistema 400 − (4848,20 recebido − 600 usado)
+    expect(e.resumo.explicacoes.map(x => [x.tipo, x.numero, x.valor])).toEqual([['PENDENCIA', 'G484.2026.AC.00467', 3348.2], ['OUTROS', 'G484.2026.AC.00500', 500]]);
+    expect(e.resumo.explicacoes[0].motivo).toBe('Verificar altcred');
+    expect(e.resumo.semExplicacao).toBe(0);
+    // sem pendência nem outros serviços a diferença continua sem explicação
+    const solto = montarExtrato([doc('d', 'G484.2026.AC.00009', 100, 60)], [], []);
+    expect([solto.resumo.explicacoes.length, solto.resumo.semExplicacao]).toEqual([0, -40]);
   });
   it('solicitação que continua na página seguinte: as páginas são unidas e a data em que ficou "Processada" vem do trâmite da 2ª página', () => {
     // 1ª página corta o trâmite depois da primeira linha (o resto do histórico não coube e foi para a página seguinte)

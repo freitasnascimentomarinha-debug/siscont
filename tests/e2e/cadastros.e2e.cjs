@@ -3294,6 +3294,30 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok((await page.getByRole('region', { name: 'Resumo da conciliação' }).count()) > 0 || (await page.getByText(/Resumo da conciliação/).count()) > 0, 'resumo da conciliação presente');
   });
 
+  await cenario('Conciliação: a diferença negativa mostra de onde vem (ALTCRED com pendência fica fora do saldo)', [], async (page, db) => {
+    const setor = db.setores.find(x => x.sigla === 'DGMM');
+    const cmd = { id: uid(), codigo: '40030', nome: 'Diretoria Industrial da Marinha', sigla: 'DIM', setor_id: setor.id, ativo: true };
+    const dim = { id: uid(), codigo: '40030', nome: 'Diretoria Industrial da Marinha', tipo: 'TERRA', comando_id: cmd.id, ativo: true, codigo_proprio: true, nomes_alternativos: [] };
+    db.comandos.push(cmd); db.oms.push(dim);
+    const doc = (n, valor, extra = {}) => ({ id: uid(), document_number: n, document_type: 'ALTCRED', total_value: valor, date: '2026-08-31', operation: 'PAGAMENTO', client: 'Diretoria Industrial da Marinha', sector: 'DGMM', command: '40030 - Diretoria Industrial da Marinha', ug: '40030', om_id: dim.id, exercicio: 2026, ...extra });
+    db.received_documents.push(doc('G424.2026.AC.00001', 10000), doc('G424.2026.AC.00467', 3348.2, { pendencia: 'Verificar altcred' }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Extrato de conciliação' }).first().click();
+    await page.getByRole('button', { name: /^Escolher comandos e OM/ }).click();
+    await page.getByLabel('Buscar comando ou OM').fill('40030');
+    await page.getByRole('radio', { name: 'OM', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'OM 40030 - Diretoria Industrial da Marinha' }).check();
+    await page.getByRole('button', { name: 'fechar' }).click();
+    await page.getByLabel('Exercício do extrato').selectOption('2026');
+    const resumo = page.getByLabel('Resumo da conciliação');
+    await resumo.waitFor();
+    const txt = (await resumo.innerText()).replace(/\s+/g, ' ');
+    ok(/Diferença R\$\s*-3\.348,20/.test(txt), `a diferença continua sendo −R$ 3.348,20 (${txt.slice(0, 260)})`);
+    ok(txt.includes('ALTCRED com pendência') && txt.includes('G424.2026.AC.00467') && txt.includes('Verificar altcred'), 'mostra de onde vem: a ALTCRED com pendência, o número e o motivo da pendência');
+    ok(/Diferença sem explicação R\$ 0,00/.test(txt), 'e que a diferença é só essa ALTCRED (sem explicação = R$ 0,00)');
+    ok(/fecha: a diferença vem de ALTCRED fora do saldo/.test(txt), 'o título deixa de dizer "não fecha" quando a diferença está toda explicada');
+  });
+
   await cenario('Reimpressão da FR-172 depois do pagamento: data, ALTCRED/GRU e situação', [], async (page, db) => {
     const setor = db.setores.find(x => x.sigla === 'DGMM');
     const cmd = { id: uid(), codigo: '40030', nome: 'Diretoria Industrial da Marinha', sigla: 'DIM', setor_id: setor.id, ativo: true };
