@@ -1085,6 +1085,32 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByRole('button', { name: 'Atracação', exact: true }).isVisible() && !(await page.getByText(/BNIC-35/).count()), 'nenhum setor fixo (BNIC-35) nas abas do Faturamento');
   });
 
+  await cenario('Faturas emitidas: baixar os PDFs das faturas selecionadas (ZIP e PDF único), por exemplo todas as de água do ano de uma OM', [], async (page, db) => {
+    const setor = db.setores.find(x => x.sigla === 'DGMM');
+    const cmd = { id: uid(), codigo: '18000', nome: 'Secretaria Naval de Segurança Nuclear e Qualidade', sigla: 'SecNSNQ', setor_id: setor.id, ativo: true };
+    const om = { id: uid(), codigo: '18000', nome: 'Secretaria Naval de Segurança Nuclear e Qualidade', tipo: 'TERRA', comando_id: cmd.id, ativo: true, codigo_proprio: true, nomes_alternativos: [] };
+    db.comandos.push(cmd); db.oms.push(om);
+    const fat = (mes, extra = {}) => ({ id: uid(), invoice_number: `18000-AE-${String(mes).padStart(2, '0')}-2026-001-0`, ug: '18000', sector: 'DGMM', command: '18000 - SecNSNQ', client: om.nome, value: 1000 + mes, adjustment_addition: 0, adjustment_deduction: 0,
+      issue_date: `2026-${String(mes).padStart(2, '0')}-15`, due_date: `2026-${String(mes + 1).padStart(2, '0')}-15`, month_competence: mes, year_competence: 2026, competence: `${String(mes).padStart(2, '0')}/2026`,
+      type: 'Água e Esgoto', service_acronym: 'AE', is_canceled: false, siplad_settled: false, om_id: om.id, ...extra });
+    db.invoices = [fat(1), fat(2), fat(3), fat(4, { is_canceled: true }), { ...fat(5), invoice_number: '18000-EL-05-2026-001-0', type: 'Eletricidade', service_acronym: 'EL' }];
+    await page.reload();
+    await page.getByRole('button', { name: 'Faturas emitidas' }).first().click();
+    await page.getByRole('heading', { name: 'Faturas emitidas' }).waitFor();
+    await page.getByRole('row', { name: /18000-AE-01-2026-001-0/ }).waitFor();
+    ok(await page.getByRole('button', { name: 'Baixar PDFs (ZIP)' }).count() === 0, 'sem seleção, não há botões de baixar em lote');
+    // seleciona três faturas de água (a cancelada e a de energia ficam de fora do lote)
+    for (const n of ['18000-AE-01-2026-001-0', '18000-AE-02-2026-001-0', '18000-AE-03-2026-001-0', '18000-AE-04-2026-001-0']) await page.getByRole('checkbox', { name: `Selecionar a fatura ${n}` }).check();
+    ok(await page.getByRole('button', { name: 'Baixar PDFs (ZIP)' }).isVisible() && await page.getByRole('button', { name: 'Baixar num PDF único' }).isVisible(), 'com faturas selecionadas, aparecem "Baixar PDFs (ZIP)" e "Baixar num PDF único"');
+    const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: 'Baixar PDFs (ZIP)' }).click()]);
+    ok(/^Faturas_.*\.zip$/.test(zip.suggestedFilename()), `o ZIP sai com nome de lote (${zip.suggestedFilename()})`);
+    await page.getByText(/3 fatura\(s\) em PDF \(1 cancelada\(s\) ficaram de fora\)/).waitFor({ timeout: 20000 });
+    ok(true, 'avisa que a cancelada ficou de fora (3 faturas no lote)');
+    const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('button', { name: 'Baixar num PDF único' }).click()]);
+    ok(/^Faturas_.*\.pdf$/.test(pdf.suggestedFilename()), `o PDF único sai com nome de lote (${pdf.suggestedFilename()})`);
+    ok(await page.getByText(/4 selecionada\(s\)/).isVisible(), 'baixar não mexe nas faturas: a seleção continua');
+  });
+
   await cenario('Faturas emitidas: datas sem perder 1 dia, filtros, lote e exclusão só do administrador', [], async (page, db) => {
     const setor = db.setores.find(x => x.sigla === 'DGMM');
     const cmd = { id: uid(), codigo: '40030', nome: 'Diretoria Industrial da Marinha', sigla: 'DIM', indicativo_naval: 'DIMRJ', setor_id: setor.id, ativo: true };

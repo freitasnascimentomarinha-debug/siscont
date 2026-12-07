@@ -832,7 +832,7 @@ export const Invoices: React.FC = () => {
             </div>
           </div>
 
-          {!isReadOnly && <BarraLoteFaturas selecionadas={[...selecionadas]} totalFiltradas={filteredInvoices.length} selecionouTodas={selecionadas.size === filteredInvoices.length}
+          {!isReadOnly && <BarraLoteFaturas selecionadas={[...selecionadas]} faturas={invoices.filter(i => selecionadas.has(i.id))} totalFiltradas={filteredInvoices.length} selecionouTodas={selecionadas.size === filteredInvoices.length}
             onSelecionarFiltradas={() => setSelecionadas(new Set(filteredInvoices.map(i => i.id)))} onLimpar={() => setSelecionadas(new Set())} onFeito={refresh} />}
 
           {/* Table */}

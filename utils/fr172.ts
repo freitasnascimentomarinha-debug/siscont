@@ -176,6 +176,18 @@ export function pdfFr172(d: DadosFr172): jsPDF {
   return doc;
 }
 
+/** Todas as faturas num PDF só (uma a seguir da outra), na ordem de tipo e numeração; `complemento` acrescenta, depois de cada fatura, os anexos dela. */
+export async function pdfUnicoFr172(dados: DadosFr172[], complemento?: (d: DadosFr172, doc: jsPDF) => Promise<void>): Promise<jsPDF> {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const ordem = [...dados].sort((a, b) => compararPorTipoENumero(a.numero, b.numero));
+  for (let i = 0; i < ordem.length; i++) {
+    if (i > 0) doc.addPage();
+    desenharFaturaCompleta(doc, ordem[i]);
+    if (complemento) await complemento(ordem[i], doc);
+  }
+  return doc;
+}
+
 /**
  * ZIP com um PDF por fatura, na ordem de tipo e numeração. Padrão: pastas por comando. `unico`: um ZIP só, sem pastas, com os
  * arquivos nomeados "AE-001_40030-AE-10-2026-001-0.pdf" (tipo e sequência na frente, para ficarem em ordem em qualquer lista).

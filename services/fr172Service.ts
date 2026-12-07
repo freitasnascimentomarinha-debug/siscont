@@ -3,7 +3,7 @@ import { db } from './db';
 import { cadastroService } from './cadastroService';
 import { ehAdiantamento } from '../utils/baixas';
 import { lerFatura } from '../utils/cadastroImport';
-import { DadosFr172, pdfFr172, zipFr172 } from '../utils/fr172';
+import { DadosFr172, pdfFr172, pdfUnicoFr172, zipFr172 } from '../utils/fr172';
 import { acrescentarAnexos } from '../utils/anexosNaFatura';
 import { baixarArquivos, faturasComArquivos } from './fase4Service';
 
@@ -60,4 +60,19 @@ export async function baixarZipFr172(invs: Invoice[], nome: string, ctx?: Contex
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `${nome}.zip`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/** As faturas escolhidas num PDF só (com os anexos de cada uma logo depois dela). Devolve quantas foram e quantos anexos não couberam. */
+export async function baixarPdfUnicoFr172(invs: Invoice[], nome: string, ctx?: ContextoFr172) {
+  const c = ctx ?? await carregarContextoFr172();
+  const comArquivos = await faturasComArquivos();
+  const porId = new Map(invs.map(i => [i.invoiceNumber, i]));
+  let fora = 0;
+  const doc = await pdfUnicoFr172(invs.map(i => dadosFr172(i, c)), async (d, pdf) => {
+    const inv = porId.get(d.numero);
+    const ax = await baixarArquivos([...((inv?.anexos || []).filter(a => a.caminho)), ...(inv ? comArquivos.get(inv.id) || [] : [])]);
+    if (ax.length) fora += (await acrescentarAnexos(pdf, ax)).length;
+  });
+  doc.save(`${nome}.pdf`);
+  return { faturas: invs.length, fora };
 }
