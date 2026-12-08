@@ -211,7 +211,7 @@ describe('Fase 7 — auditoria e backup', () => {
   });
 });
 
-import { lerExtrato, lerValoresFechados, lerDiariasFechadas, lerSubsidios } from '../utils/taxaCondominialImport';
+import { lerExtrato, lerValoresFechados, lerDiariasFechadas, lerSubsidios, lerSubsidiosVarios, valorLeniente } from '../utils/taxaCondominialImport';
 describe('planilha da proposta — conferência e subsídios', () => {
   it('extrato do cliente: ignora "TOTAL MÊS (ANO / 12)" e lê parcela, desconto e atualizado', () => {
     const e = lerExtrato('SecNSNQ', [
@@ -245,6 +245,63 @@ describe('planilha da proposta — conferência e subsídios', () => {
     ]);
     expect(r.subsidios).toEqual([{ rubrica: 1, descricao: 'Contrato de telhados', documento: 'Contrato 12/2026', valor: 150000, observacao: '12 meses' }, { rubrica: 3, descricao: 'Pesquisa de preços', documento: null, valor: 50000, observacao: null }]);
     expect(r.justificativas).toEqual([{ rubrica: 1, texto: 'Contrato vigente + reajuste' }]);
+    expect(r.semLinhas).toBe(false);
+  });
+  it('valores digitados de qualquer jeito: R$1.200,000,00, 1.234,56, 1234.5, números e texto sem número', () => {
+    expect([valorLeniente('R$1.200,000,00'), valorLeniente('R$ 1.234,56'), valorLeniente('1234.5'), valorLeniente('1.500'), valorLeniente('12,5'), valorLeniente(1500), valorLeniente('R$ 350.000,00')]).toEqual([1200000, 1234.56, 1234.5, 1500, 12.5, 1500, 350000]);
+    expect([valorLeniente(''), valorLeniente('a definir'), valorLeniente(null)]).toEqual([null, null, null]);
+  });
+  const formulario = (rub: string, linhas: any[][]) => [
+    ['ATUALIZAÇÃO DE TAXA CONDOMINIAL – 2027'], [], [rub, 'Descrição da Rubrica:'], [],
+    ['Processo', '', 'Descrição', '', '', '', '', '', '', '', 'Valor (R$)', 'Observações'], ...linhas, [],
+    ['Orientações:'], ['1) No campo rubrica nº e descrição da rubrica, preencher conforme a consta em ...'], ['4) No campo “valor” preencher o valor estimado do serviço/material para TODO O ANO de 2027.'],
+  ];
+  it('formulário "Atualização de taxa condominial" (uma rubrica por arquivo, Processo/Descrição/Valor/Observações) é lido como subsídio', () => {
+    const r = lerSubsidios([{ nome: 'Plan1', linhas: formulario('Rubrica nº 16 ', [['Atas de Registro de Preço', '', 'Aquisição de Defensas Marítimas', '', '', '', '', '', '', '', 'R$1.200,000,00', 'Devido à exposição contínua ao ambiente marinho...'], ['Dispensa eletrônica', '', 'Reposição de cabos', '', '', '', '', '', '', '', 35000, '']]) as any }]);
+    expect(r.subsidios).toEqual([
+      { rubrica: 16, descricao: 'Aquisição de Defensas Marítimas', documento: 'Atas de Registro de Preço', valor: 1200000, observacao: 'Devido à exposição contínua ao ambiente marinho...' },
+      { rubrica: 16, descricao: 'Reposição de cabos', documento: 'Dispensa eletrônica', valor: 35000, observacao: null },
+    ]);
+    expect(r.semLinhas).toBe(false);
+    expect(r.avisos.join(' ')).toMatch(/rubrica 16, o valor veio escrito "R\$1\.200,000,00" e foi lido como R\$ 1\.200\.000,00/);   // avisa a leitura de um valor suspeito
+    expect(r.subsidios.some(x => /Orienta|campo/i.test(x.descricao))).toBe(false);                                                  // as orientações no pé não viram subsídio
+  });
+  it('formulário com células deslocadas (descrição e valor em colunas diferentes por linha) e "Rubrica nº _26__": lê pela ordem do que está preenchido', () => {
+    const r = lerSubsidios([{ nome: 'Planilha1', linhas: [
+      ['BASE NAVAL DA ILHA DAS COBRAS'], ['ATUALIZAÇÃO DE TAXA CONDOMINIAL – 2027'], ['Rubrica nº _26__', 'Descrição da Rubrica: Manutenção e Operação de Viaturas Compartilhadas'],
+      ['Processo', '', 'Descrição', '', 'Valor (R$)', 'Observações', ''],
+      ['63031.007838/2026-24 ( pregão eletrônico N° 90016/2026)', '', 'contratação de serviços comuns de\ngerenciamento de manutenção de veículos', '', '', 135585.03],
+      ['63031.000913/2026-26 ( Pregão eletrônico nº 72/2026 )', '', '', 'Contratação de seguro veicular das viaturas', '', '', 47260, 'Este valor é meramente uma cotação do ano corrente'],
+      ['63031.0031198/2026-83 ( n° do artefato 86/2026 )', '', '', 'Cobertura securitária do ônibus Volksbus 17230', '', '', 'R$ 24,100,00'],
+      ['Orientações:'], ['4) No campo “valor” preencher o valor estimado'],
+    ] as any }]);
+    expect(r.subsidios.map(x => [x.rubrica, x.documento, x.valor, x.observacao])).toEqual([
+      [26, '63031.007838/2026-24 ( pregão eletrônico N° 90016/2026)', 135585.03, null], [26, '63031.000913/2026-26 ( Pregão eletrônico nº 72/2026 )', 47260, 'Este valor é meramente uma cotação do ano corrente'], [26, '63031.0031198/2026-83 ( n° do artefato 86/2026 )', 24100, null]]);
+    expect(r.subsidios[0].descricao).toBe('contratação de serviços comuns de gerenciamento de manutenção de veículos');
+  });
+  it('o mesmo formulário enviado duas vezes não dobra o valor (linha igual de outro arquivo conta uma vez)', () => {
+    const f = (nome: string) => ({ nome, abas: [{ nome: 'Plan1', linhas: formulario('Rubrica nº 16 ', [['Atas de Registro de Preço', '', 'Aquisição de Defensas Marítimas', '', '', '', '', '', '', '', 'R$1.200,000,00', 'obs']]) as any }] });
+    const r = lerSubsidiosVarios([f('a.ods'), f('b.ods')]);
+    expect(r.subsidios.length).toBe(1);
+    expect(r.avisos.join(' ')).toMatch(/b\.ods: 1 linha\(s\) igual\(is\) às de outro arquivo/);
+  });
+  it('vários arquivos de uma vez: junta os subsídios e diz de qual arquivo vem cada aviso', () => {
+    const f = (rub: string, valor: any) => ({ nome: `${rub}.xlsx`, abas: [{ nome: 'Plan1', linhas: formulario(rub, [['Pregão', '', 'Serviço', '', '', '', '', '', '', '', valor, '']]) as any }] });
+    const r = lerSubsidiosVarios([f('Rubrica nº 3', 1000), f('Rubrica nº 5', 2500), { nome: 'vazio.xlsx', abas: [{ nome: 'Plan1', linhas: [['nada']] }] }]);
+    expect(r.subsidios.map(x => [x.rubrica, x.valor])).toEqual([[3, 1000], [5, 2500]]);
+    expect(r.semLinhas).toBe(false);
+    expect(r.avisos.join(' ')).toMatch(/vazio\.xlsx: .*Não encontrei a coluna RUBRICA/);
+    expect(lerSubsidiosVarios([{ nome: 'x.xlsx', abas: [{ nome: 'Plan1', linhas: [['nada']] }] }]).semLinhas).toBe(true);
+  });
+  it('modelo baixado e não preenchido: só a linha de exemplo e justificativas em branco → mensagem clara, nada a gravar', () => {
+    const vazio = lerSubsidios([
+      { nome: 'INSTRUÇÕES', linhas: [['Subsídios da proposta']] },
+      { nome: 'SUBSÍDIOS', linhas: [['RUBRICA', 'DESCRIÇÃO', 'DOCUMENTO', 'VALOR', 'OBSERVAÇÃO'], [1, 'EXEMPLO — Contrato de manutenção predial (12 meses)', 'Contrato nº 00/2026', 150000, 'Valor mensal']] },
+      { nome: 'JUSTIFICATIVAS', linhas: [['RUBRICA', 'DESPESA', 'JUSTIFICATIVA DO VALOR'], [1, 'Telhados', ''], [2, 'Marquises', '']] },
+    ]);
+    expect([vazio.subsidios.length, vazio.justificativas.length, vazio.semLinhas]).toEqual([0, 0, true]);
+    expect(vazio.avisos[0]).toMatch(/sem nenhuma linha preenchida.*EXEMPLO.*ignorada/);
+    expect(lerSubsidios([{ nome: 'Plan1', linhas: [['A', 'B'], [1, 2]] }]).avisos[0]).toMatch(/não encontrei a coluna RUBRICA/i);
   });
 });
 

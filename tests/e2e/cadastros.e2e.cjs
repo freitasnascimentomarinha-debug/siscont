@@ -1988,6 +1988,17 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByLabel('Planilha de subsídios').setInputFiles(sub);
     await page.waitForTimeout(1500);
     ok(db.subsidios_tc.length === 3 && db.subsidios_tc.reduce((t, x) => t + Number(x.valor), 0) === 1700, 'subsídios: importar de novo substitui (continua 3 linhas, soma 1.700) em vez de duplicar');
+    // formulário "Atualização de taxa condominial" do setor (uma rubrica por arquivo, Processo/Descrição/Valor/Observações), com o valor digitado como R$1.200,000,00
+    const form = path.join(pasta, 'formulario-rubrica.xlsx'); const wbf = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wbf, XLSX.utils.aoa_to_sheet([['ATUALIZAÇÃO DE TAXA CONDOMINIAL – 2027'], [], ['Rubrica nº 1 ', 'Descrição da Rubrica:'], [],
+      ['Processo', '', 'Descrição', '', 'Valor (R$)', 'Observações'], ['Atas de Registro de Preço', '', 'Aquisição de Defensas Marítimas', '', 'R$1.200,000,00', 'Desgaste acelerado pelo ambiente marinho'], [],
+      ['Orientações:'], ['1) No campo rubrica nº e descrição da rubrica, preencher conforme consta no PDF.']]), 'Plan1');
+    XLSX.writeFile(wbf, form);
+    await page.getByLabel('Planilha de subsídios').setInputFiles(form);
+    for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== 1200000; i++) await page.waitForTimeout(250);
+    ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === 1200000 && db.subsidios_tc.some(x => x.rubrica === 1 && x.documento === 'Atas de Registro de Preço' && x.descricao === 'Aquisição de Defensas Marítimas'), 'formulário do setor (Rubrica nº 1, Processo/Descrição/Valor) é importado: subsídio com o processo como documento e valor R$ 1.200.000,00');
+    await page.getByText(/foi lido como R\$ 1\.200\.000,00/).first().waitFor({ timeout: 10000 });
+    ok(true, 'avisa que o valor "R$1.200,000,00" foi lido como R$ 1.200.000,00, para conferir');
     // nova planilha com valores diferentes: o valor da rubrica acompanha, sem digitar
     const sub2 = path.join(pasta, 'subsidios2.xlsx'); const wb2 = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet([['RUBRICA', 'DESCRIÇÃO DO SUBSÍDIO', 'DOCUMENTO', 'VALOR (R$)', 'OBSERVAÇÃO'], [1, 'Orçamento A', 'Contrato 1', 1000], [1, 'Orçamento B', 'Contrato 2', 300]]), 'SUBSIDIOS');
@@ -1995,6 +2006,15 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByLabel('Planilha de subsídios').setInputFiles(sub2);
     for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== 1300; i++) await page.waitForTimeout(250);
     ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === 1300, 'nova importação troca o valor da rubrica (1.000 + 300 = 1.300) sem digitar');
+    // o modelo baixado e NÃO preenchido (só a linha de exemplo): mensagem clara e nada é gravado
+    const vazioSub = path.join(pasta, 'modelo-vazio.xlsx'); const wb3 = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb3, XLSX.utils.aoa_to_sheet([['RUBRICA', 'DESCRIÇÃO', 'DOCUMENTO', 'VALOR', 'OBSERVAÇÃO'], [1, 'EXEMPLO — Contrato de manutenção predial (12 meses)', 'Contrato nº 00/2026', 150000, 'Valor mensal']]), 'SUBSÍDIOS');
+    XLSX.utils.book_append_sheet(wb3, XLSX.utils.aoa_to_sheet([['RUBRICA', 'DESPESA', 'JUSTIFICATIVA DO VALOR'], [1, 'Telhados', ''], [2, 'Marquises', '']]), 'JUSTIFICATIVAS');
+    XLSX.writeFile(wb3, vazioSub);
+    const antesSub = db.subsidios_tc.length, valorAntes = Number(db.rubricas.find(r => r.numero === 1).valor_previsto);
+    await page.getByLabel('Planilha de subsídios').setInputFiles(vazioSub);
+    await page.getByText(/sem nenhuma linha preenchida/).first().waitFor({ timeout: 10000 });
+    ok(db.subsidios_tc.length === antesSub && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === valorAntes, 'modelo vazio: avisa "sem nenhuma linha preenchida" e não grava nem muda nenhum valor');
     // alerta das rubricas sem subsídio (a 2 tem valor digitado e nenhum subsídio na planilha)
     ok(/1 rubrica\(s\) sem subsídio.*3/.test(await page.getByTestId('alerta-sem-subsidio').locator('..').innerText()), 'alerta: rubrica 3 aparece como "sem subsídio"');
     ok(await page.getByText('sem subsídio', { exact: true }).first().isVisible(), 'marca "sem subsídio" na linha da rubrica');

@@ -391,13 +391,82 @@ export function ligarOMs<T extends { id: string; nome: string; sigla?: string | 
   return m;
 }
 
+/**
+ * Valor em reais digitado de qualquer jeito: "R$ 1.234,56", "1234.5", "R$1.200,000,00" (separadores a mais). Os dois últimos dígitos depois do
+ * último separador são os centavos quando são só 2; senão todo separador é de milhar.
+ */
+export function valorLeniente(v: any): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v ?? '').replace(/R\$/gi, '').replace(/\s+/g, '').trim();
+  if (!s || !/\d/.test(s)) return null;
+  const m = s.match(/^-?[\d.,]+$/);
+  if (!m) return num(v);
+  const ult = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+  const depois = ult >= 0 ? s.slice(ult + 1) : '';
+  const t = ult >= 0 && depois.length <= 2 ? `${s.slice(0, ult).replace(/[.,]/g, '')}.${depois}` : s.replace(/[.,]/g, '');
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Formulário "Atualização de taxa condominial" que cada setor preenche: uma rubrica por arquivo ("Rubrica nº 16" no alto) e uma tabela
+ * PROCESSO · DESCRIÇÃO · VALOR (R$) · OBSERVAÇÕES. Cada linha com descrição e valor vira um subsídio da rubrica.
+ */
+function lerFormularioRubrica(a: { nome: string; linhas: Linhas }, subsidios: SubsidioLido[], avisos: string[]) {
+  let rubrica: number | null = null;
+  for (const l of a.linhas.slice(0, 20)) {
+    for (const c of l) { const m = normalizar(c).match(/^RUBRICA\s*N\D{0,6}(\d+)/); if (m) { rubrica = Number(m[1]); break; } }   // "Rubrica nº 16", "Rubrica nº _26__"
+    if (rubrica !== null) break;
+  }
+  const h = a.linhas.findIndex(l => l.some(c => /^PROCESSO/.test(normalizar(c))) && l.some(c => /^VALOR/.test(normalizar(c))));
+  if (rubrica === null || h < 0) return;
+  // As colunas do formulário vêm com células mescladas e, conforme o arquivo, deslocadas (a descrição e o valor caem em colunas diferentes de uma
+  // linha para outra). Por isso cada linha é lida pela ORDEM do que está preenchido: [processo] [descrição] VALOR [observações], achando o valor pelo formato.
+  const ehValor = (c: any) => typeof c === 'number' || /^(R\$)?\s*-?\d[\d.,\s]*$/.test(String(c ?? '').trim());
+  for (let i = h + 1; i < a.linhas.length; i++) {
+    const l = a.linhas[i];
+    if (l.some(c => /^ORIENTACO/.test(normalizar(c)))) break;
+    const cel = l.map(c => (typeof c === 'number' ? c : String(c ?? '').trim())).filter(c => c !== '');
+    if (!cel.length) continue;
+    const vi = cel.findIndex((c, k) => k >= 1 && ehValor(c));
+    if (vi < 0) { avisos.push(`${a.nome}, linha ${i + 1}: sem valor (rubrica ${rubrica}).`); continue; }
+    const antes = cel.slice(0, vi).map(String);
+    const documento = antes.length >= 2 ? antes[0] : null;
+    const descricao = (antes.length >= 2 ? antes.slice(1) : antes).join(' ').replace(/\s+/g, ' ').trim();
+    const bruto = cel[vi], valor = valorLeniente(bruto);
+    if (!descricao || valor === null) { avisos.push(`${a.nome}, linha ${i + 1}: ${!descricao ? 'sem descrição' : 'sem valor'} (rubrica ${rubrica}).`); continue; }
+    const txt = String(bruto).replace(/\s+/g, '');
+    if (typeof bruto === 'string' && (txt.match(/,/g) || []).length > 1) avisos.push(`Atenção: rubrica ${rubrica}, o valor veio escrito "${txt}" e foi lido como R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}; confira se é esse mesmo.`);
+    subsidios.push({ rubrica, descricao, documento, valor: Math.round(valor * 100) / 100, observacao: cel.slice(vi + 1).map(String).join(' ').replace(/\s+/g, ' ').trim() || null });
+  }
+}
+
+/** Vários arquivos de uma vez (um formulário por rubrica): junta tudo; os avisos dizem de qual arquivo vieram. */
+export function lerSubsidiosVarios(arquivos: { nome: string; abas: { nome: string; linhas: Linhas }[] }[]): ReturnType<typeof lerSubsidios> {
+  const todos: ReturnType<typeof lerSubsidios> = { subsidios: [], justificativas: [], avisos: [], semLinhas: true };
+  for (const f of arquivos) {
+    const r = lerSubsidios(f.abas);
+    // o mesmo formulário enviado duas vezes não pode dobrar o valor: linha idêntica (rubrica, descrição, processo e valor) de outro arquivo conta uma vez
+    const novos = r.subsidios.filter(x => !todos.subsidios.some(y => y.rubrica === x.rubrica && y.descricao === x.descricao && y.documento === x.documento && y.valor === x.valor));
+    if (novos.length < r.subsidios.length) todos.avisos.push(`${f.nome}: ${r.subsidios.length - novos.length} linha(s) igual(is) às de outro arquivo (rubrica ${[...new Set(r.subsidios.map(x => x.rubrica))].join(', ')}) foram contadas uma vez só.`);
+    todos.subsidios.push(...novos); todos.justificativas.push(...r.justificativas);
+    const prefixo = arquivos.length > 1 ? `${f.nome}: ` : '';
+    if (r.semLinhas) todos.avisos.push(`${prefixo}${r.avisos[0]}`);
+    else todos.avisos.push(...r.avisos.map(x => `${prefixo}${x}`));
+  }
+  todos.semLinhas = !todos.subsidios.length && !todos.justificativas.length;
+  if (!todos.semLinhas) todos.avisos = todos.avisos.filter(x => !/sem nenhuma linha preenchida|Não encontrei a coluna RUBRICA/.test(x)).concat(arquivos.length > 1 ? todos.avisos.filter(x => /sem nenhuma linha preenchida|Não encontrei a coluna RUBRICA/.test(x)) : []);
+  return todos;
+}
+
 // ------------------------------------------------------------------ subsídios (planilha modelo)
 export interface SubsidioLido { rubrica: number; descricao: string; documento: string | null; valor: number; observacao: string | null }
-export function lerSubsidios(abas: { nome: string; linhas: Linhas }[]): { subsidios: SubsidioLido[]; justificativas: { rubrica: number; texto: string }[]; avisos: string[] } {
+export function lerSubsidios(abas: { nome: string; linhas: Linhas }[]): { subsidios: SubsidioLido[]; justificativas: { rubrica: number; texto: string }[]; avisos: string[]; semLinhas?: boolean } {
   const avisos: string[] = [], subsidios: SubsidioLido[] = [], justificativas: { rubrica: number; texto: string }[] = [];
+  let exemplos = 0;
   for (const a of abas) {
     const h = a.linhas.findIndex(l => l.some(c => normalizar(c) === 'RUBRICA'));
-    if (h < 0) continue;
+    if (h < 0) { lerFormularioRubrica(a, subsidios, avisos); continue; }
     const cab = a.linhas[h].map(normalizar);
     const c = (re: RegExp) => cab.findIndex(x => re.test(x));
     const cRub = cab.indexOf('RUBRICA'), cJust = c(/^JUSTIFICATIVA/), cDesc = c(/^DESCRICAO/), cDoc = c(/^DOCUMENTO/), cVal = c(/^VALOR/), cObs = c(/^OBSERVAC/);
@@ -407,12 +476,17 @@ export function lerSubsidios(abas: { nome: string; linhas: Linhas }[]): { subsid
       if (cJust >= 0) { const t = String(l[cJust] ?? '').trim(); if (t) justificativas.push({ rubrica: n, texto: t }); return; }
       const descricao = String(l[cDesc] ?? '').trim();
       if (!descricao) return;
-      if (/^EXEMPLO/i.test(descricao)) return;
+      if (/^EXEMPLO/i.test(descricao)) { exemplos++; return; }
       const valor = num(l[cVal]);
       if (valor === null) { avisos.push(`${a.nome}, linha ${h + i + 2}: sem valor.`); return; }
       subsidios.push({ rubrica: n, descricao, documento: cDoc >= 0 ? String(l[cDoc] ?? '').trim() || null : null, valor: Math.round(valor * 100) / 100, observacao: cObs >= 0 ? String(l[cObs] ?? '').trim() || null : null });
     });
   }
-  if (!subsidios.length && !justificativas.length) avisos.push('Nenhum subsídio nem justificativa encontrado (use a planilha modelo).');
-  return { subsidios, justificativas, avisos };
+  const semLinhas = !subsidios.length && !justificativas.length;
+  if (semLinhas) {
+    avisos.push(!abas.some(a => a.linhas.some(l => l.some(c => normalizar(c) === 'RUBRICA' || /^RUBRICA N/.test(normalizar(c)))))
+      ? 'Não encontrei a coluna RUBRICA nem a linha "Rubrica nº ..." em nenhuma aba: use a planilha modelo (abas SUBSÍDIOS e JUSTIFICATIVAS) ou o formulário "Atualização de taxa condominial".'
+      : `O arquivo está sem nenhuma linha preenchida${exemplos ? ` (a linha de EXEMPLO da aba SUBSÍDIOS é ignorada)` : ''}. Preencha na aba SUBSÍDIOS ao menos uma linha (RUBRICA, DESCRIÇÃO e VALOR) ou, na aba JUSTIFICATIVAS, a coluna JUSTIFICATIVA DO VALOR, e importe de novo.`);
+  }
+  return { subsidios, justificativas, avisos, semLinhas };
 }

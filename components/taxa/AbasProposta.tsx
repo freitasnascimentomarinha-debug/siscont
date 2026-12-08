@@ -19,7 +19,7 @@ import { AREAS_CNIC, OM } from '../../types';
 import { ClienteModal } from './ClienteModal';
 import { cadastroService } from '../../services/cadastroService';
 import { AnoClasse, BaseNavios, CRITERIOS, calcularTotalNavios, Criterio, Desconto, MediaClasse, NAVIOS_MODOS, NaviosModo, PorRubrica, ResultadoRateio, anoFinalJanela, mediaTrienal, naviosAtivos, naviosModoDe, parteNavios, valorVigente } from '../../utils/taxaCondominial';
-import { AbaHistorico, acharPorNome, lerAbas, lerHistorico, lerSubsidios, sugerirAnosDasAbas } from '../../utils/taxaCondominialImport';
+import { AbaHistorico, acharPorNome, lerAbas, lerHistorico, lerSubsidiosVarios, sugerirAnosDasAbas } from '../../utils/taxaCondominialImport';
 import { Modal } from '../ui/Modal';
 
 // lê "23,65", "23.65" (valor vindo do banco) e "1.234,56": antes "23.65" virava 2365
@@ -161,11 +161,15 @@ export const AbaRubricas: React.FC<AbaProps & { descontosPorOM: Map<number, numb
       setSujo(false); notify.success('Rubricas gravadas.'); recarregar();
     } catch (e) { notify.fail('Erro ao gravar rubricas', e); throw e; } finally { setGravando(false); }
   };
-  const importarSub = async (f?: File) => {
-    if (!f) return;
+  const importarSub = async (arquivos?: FileList | null) => {
+    const lista = arquivos ? Array.from(arquivos) : [];
+    if (!lista.length) return;
     setImportando(true);
     try {
-      const r = lerSubsidios(lerAbas(await lerArquivo(f)));
+      // um ou vários arquivos (o formulário "Atualização de taxa condominial" vem um por rubrica)
+      const r = lerSubsidiosVarios(await Promise.all(lista.map(async f => ({ nome: f.name, abas: lerAbas(await lerArquivo(f)) }))));
+      // arquivo sem nada preenchido (ex.: o modelo baixado e não preenchido): uma mensagem clara e nada é gravado
+      if (r.semLinhas) { r.avisos.forEach(x => notify.error(x)); return; }
       const validas = new Set(linhas.map(l => l.numero));
       const fora = r.subsidios.filter(s => !validas.has(s.rubrica));
       await importarSubsidios(ano, r.subsidios.filter(s => validas.has(s.rubrica)).map(s => ({ ...s, criadoPor: usuario })));
@@ -267,7 +271,7 @@ export const AbaRubricas: React.FC<AbaProps & { descontosPorOM: Map<number, numb
       <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
         <span className="flex-1 min-w-[260px]">Os valores podem ser digitados direto na tabela. Na <b>Ficha</b> de cada rubrica é possível (opcional) registrar <b>por que</b> o valor é esse, <b>como foi formado</b> e <b>anexar contratos</b>.</span>
         {podeEditar && <>
-          <input ref={refSub} type="file" accept=".xlsx,.xls,.ods" className="hidden" aria-label="Planilha de subsídios" onChange={e => importarSub(e.target.files?.[0])} />
+          <input ref={refSub} type="file" accept=".xlsx,.xls,.ods" className="hidden" aria-label="Planilha de subsídios" multiple onChange={e => importarSub(e.target.files)} />
           <Button size="sm" variant="secondary" isLoading={importando} onClick={() => refSub.current?.click()}><FileUp size={14} className="mr-1" />Importar subsídios</Button>
           <Button size="sm" variant="secondary" onClick={montarSomas} title="Compara a soma dos subsídios de cada rubrica com o valor dela e deixa atualizar">Valor pelos subsídios</Button>
           <BaixarModelo modelo={() => modeloSubsidios(ano, linhas.filter(l => l.destino !== 'DA').map(l => ({ numero: l.numero, descricao: l.descricao })))} />
