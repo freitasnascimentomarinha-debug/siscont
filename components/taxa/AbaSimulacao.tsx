@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { Aviso, brl, entrada } from '../faturamento/comum';
 import { Parametro } from '../../types';
 import { ConfirmModal } from '../ui/Modal';
+import { HistoricoSimulacao } from './HistoricoSimulacao';
 import { CenarioSimulacao, DadosProposta, aplicarCenario, excluirCenario, listarCenarios, salvarCenario } from '../../services/taxaCondominialService';
 import { notify } from '../../utils/notify';
 import { baixarRelatorio } from '../../utils/pdfRelatorio';
@@ -53,7 +54,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
   const outro = cenarios.find(c => c.id === comparar);
   const outroPorOM = useMemo(() => new Map(outro ? simDe(outro.valores, outro.lotacoes).oms.map(o => [o.omId, o.mensal]) : []), [outro, dados, ano, parametros]);
   const abrir = (id: string) => {
-    setCenarioId(id); const c = cenarios.find(x => x.id === id);
+    setCenarioId(id); const c = soCenarios.find(x => x.id === id);
     if (!c) { setNome(''); return; }
     setValores({ ...c.valores }); setLots({ ...c.lotacoes }); setReajuste(c.reajuste || '0'); setNome(c.nome);
   };
@@ -71,7 +72,8 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     try { await excluirCenario(c.id); setCenarioId(''); setNome(''); notify.success('Cenário excluído.'); await recarregarCenarios(); } catch (e) { notify.fail('Erro', e); }
   };
 
-  const cenario = cenarios.find(c => c.id === cenarioId);
+  const soCenarios = cenarios.filter(c => c.tipo === 'CENARIO');
+  const cenario = soCenarios.find(c => c.id === cenarioId);
   const igualAoSalvo = !!cenario && JSON.stringify(Object.entries(valores).sort()) === JSON.stringify(Object.entries(cenario.valores).sort()) && JSON.stringify(Object.entries(lots).sort()) === JSON.stringify(Object.entries(cenario.lotacoes).sort());
   const status = dados.proposta.status;
   const efeito = cenario ? {
@@ -82,9 +84,9 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     if (!cenario) return;
     setAplicando(true);
     try {
-      const r = await aplicarCenario(ano, dados, cenario);
+      const r = await aplicarCenario(ano, dados, cenario, usuario, cenarios.some(c => c.tipo === 'ORIGINAL'));
       notify.success(`Cenário "${cenario.nome}" aplicado na proposta de ${ano}: ${r.rubricas} rubrica(s) e ${r.lotacoes} lotação(ões) alteradas. Revise e aprove a proposta quando decidir.`);
-      limpar(); setCenarioId(''); setNome(''); recarregar?.();
+      limpar(); setCenarioId(''); setNome(''); await recarregarCenarios(); recarregar?.();
     } catch (e) { notify.fail('Erro ao aplicar o cenário', e); } finally { setAplicando(false); setConfirmaAplicar(false); }
   };
   const mudou = Object.keys(valores).length > 0 || Object.keys(lots).length > 0;
@@ -179,7 +181,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <label className="text-xs text-slate-600">Cenário
           <select className={`${entrada} ml-2`} value={cenarioId} onChange={e => abrir(e.target.value)} aria-label="Cenário salvo">
             <option value="">(simulação nova)</option>
-            {cenarios.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {soCenarios.map(c => <option key={c.id} value={c.id}>{c.nome}{c.aplicadoEm ? ' (aplicado)' : ''}</option>)}
           </select>
         </label>
         {podeEditar && <>
@@ -267,6 +269,8 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
           </details>
         </div>
       </div>
+      <HistoricoSimulacao ano={ano} dados={dados} parametros={parametros} cenarios={cenarios} podeEditar={podeEditar} usuario={usuario} recarregar={recarregar} recarregarCenarios={recarregarCenarios} />
+
       <ConfirmModal isOpen={confirmaAplicar} onClose={() => setConfirmaAplicar(false)} onConfirm={aplicar}
         title={`Aplicar o cenário "${cenario?.nome || ''}" na proposta de ${ano}`}
         message={`Vai gravar na proposta de ${ano} o valor de ${efeito.rub.length} rubrica(s)${efeito.lot.length ? ` e a lotação de ${efeito.lot.length} OM` : ''}, substituindo os valores atuais (as rubricas hoje pela soma dos subsídios passam a valor digitado). A proposta continua em elaboração: nada é aprovado nem publicado. Para desfazer, volte os valores à mão ou aplique outro cenário.`} />

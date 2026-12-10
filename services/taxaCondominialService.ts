@@ -465,7 +465,14 @@ export async function criarRubricaOutrosGastos(ano: number, descricao: string): 
 }
 
 // ================================================================== Simulações (cenários da taxa; não alteram a proposta)
-export interface CenarioSimulacao { id: string; ano: number; nome: string; valores: Record<number, number>; lotacoes: Record<string, number>; reajuste: string; criadoPor: string | null; criadoEm: string }
+export interface CenarioSimulacao {
+  id: string; ano: number; nome: string; valores: Record<number, number>; lotacoes: Record<string, number>; reajuste: string; criadoPor: string | null; criadoEm: string;
+  /** ORIGINAL = foto completa da proposta antes de aplicar cenários; CENARIO = só o que foi mudado na simulação */
+  tipo: 'CENARIO' | 'ORIGINAL';
+  aplicadoEm: string | null; aplicadoPor: string | null;
+  /** estado da proposta antes de aplicar (só o que o cenário mudou): permite desfazer */
+  antesValores: Record<number, number> | null; antesLotacoes: Record<string, number> | null; antesModos: Record<number, string> | null;
+}
 const semTabelaSimulacao = (error: any) => {
   if (error && /does not exist|schema cache|Could not find/i.test(error.message || '') && /simulacoes_tc/.test(error.message || '')) throw new Error('Para salvar cenários, execute o script supabase/migrations/052_simulacoes_taxa.sql no Supabase.');
   checar(error);
@@ -474,7 +481,9 @@ export async function listarCenarios(ano: number): Promise<CenarioSimulacao[]> {
   const { data, error } = await supabase.from('simulacoes_tc').select('*').eq('ano', ano).order('created_at');
   if (error && /simulacoes_tc/.test(error.message || '') && /does not exist|schema cache|Could not find/i.test(error.message || '')) return [];
   checar(error);
-  return (data || []).map((x: any) => ({ id: x.id, ano: x.ano, nome: x.nome, valores: x.valores || {}, lotacoes: x.lotacoes || {}, reajuste: x.reajuste || '0', criadoPor: x.criado_por, criadoEm: x.created_at }));
+  return (data || []).map((x: any) => ({ id: x.id, ano: x.ano, nome: x.nome, valores: x.valores || {}, lotacoes: x.lotacoes || {}, reajuste: x.reajuste || '0', criadoPor: x.criado_por, criadoEm: x.created_at,
+    tipo: x.tipo === 'ORIGINAL' ? 'ORIGINAL' : 'CENARIO', aplicadoEm: x.aplicado_em || null, aplicadoPor: x.aplicado_por || null,
+    antesValores: x.antes_valores || null, antesLotacoes: x.antes_lotacoes || null, antesModos: x.antes_modos || null }));
 }
 export async function salvarCenario(c: { ano: number; nome: string; valores: Record<number, number>; lotacoes: Record<string, number>; reajuste: string }, usuario: string, id?: string) {
   const reg = { ano: c.ano, nome: c.nome.trim(), valores: c.valores, lotacoes: c.lotacoes, reajuste: c.reajuste, criado_por: usuario || null };
@@ -486,13 +495,26 @@ export async function excluirCenario(id: string) {
   semTabelaSimulacao(error);
 }
 
+/** Foto completa da proposta (valor de cada rubrica da taxa e lotação de cada OM): é o "original" do histórico. Substitui a foto anterior. */
+export async function guardarOriginal(ano: number, dados: DadosProposta, usuario: string) {
+  const valores: Record<number, number> = {}; dados.rubricas.filter(entraNaTaxa).forEach(r => { valores[r.numero] = r.valorPrevisto; });
+  const lotacoes: Record<string, number> = {}; dados.lotacoes.forEach(l => { lotacoes[l.omId] = l.lotacao; });
+  const { error: e1 } = await supabase.from('simulacoes_tc').delete().eq('ano', ano).eq('tipo', 'ORIGINAL');
+  semTabelaSimulacao(e1);
+  const { error } = await supabase.from('simulacoes_tc').insert({ id: uuidv4(), ano, nome: 'Original (antes das aplicações)', tipo: 'ORIGINAL', valores, lotacoes, reajuste: '0', criado_por: usuario || null });
+  semTabelaSimulacao(error);
+}
+
 /**
  * Aplica um cenário de simulação na proposta do ano: grava os valores das rubricas e a lotação das OM que o cenário mudou.
  * Só vale para proposta em elaboração (PROPOSTA). Rubricas com valor "pela soma dos subsídios" passam a valor digitado.
+ * Antes de gravar, guarda a foto do original (se ainda não existe) e o estado anterior no próprio cenário (para desfazer).
  * Retorna o que foi alterado, para o aviso na tela. Não aprova nem publica.
  */
-export async function aplicarCenario(ano: number, dados: DadosProposta, c: { valores: Record<number, number>; lotacoes: Record<string, number> }) {
+export async function aplicarCenario(ano: number, dados: DadosProposta, c: { id?: string; valores: Record<number, number>; lotacoes: Record<string, number> }, usuario = '', temOriginal = true) {
   if (dados.proposta.status !== 'PROPOSTA') throw new Error(`A proposta de ${ano} está ${dados.proposta.status === 'APROVADA' ? 'aprovada' : 'divulgada'}: reabra a proposta para aplicar um cenário.`);
+  if (!temOriginal) await guardarOriginal(ano, dados, usuario);
+  const antesValores: Record<number, number> = {}, antesModos: Record<number, string> = {}, antesLotacoes: Record<string, number> = {};
   let rubricas = 0, soma = 0, lotacoes = 0;
   for (const r of dados.rubricas) {
     if (!(r.numero in c.valores)) continue;
@@ -501,6 +523,7 @@ export async function aplicarCenario(ano: number, dados: DadosProposta, c: { val
     const vigente = Math.max(0, Math.round((novo - r.descontoGeral) * 100) / 100);
     const { error } = await supabase.from('rubricas').update({ valor_previsto: novo, valor_anual: vigente }).eq('ano', ano).eq('numero', r.numero);
     checar(error);
+    antesValores[r.numero] = r.valorPrevisto; antesModos[r.numero] = r.valorModo || 'DIGITADO';
     if (r.valorModo === 'SUBSIDIOS') {
       const { error: e } = await supabase.from('rubricas').update({ valor_modo: 'DIGITADO' }).eq('ano', ano).eq('numero', r.numero);
       if (e && !/valor_modo/.test(e.message || '')) checar(e);
@@ -508,6 +531,33 @@ export async function aplicarCenario(ano: number, dados: DadosProposta, c: { val
     rubricas++; soma += novo - r.valorPrevisto;
   }
   const mudadas = dados.lotacoes.filter(l => l.omId in c.lotacoes && Math.round(c.lotacoes[l.omId]) !== l.lotacao);
-  if (mudadas.length) { await salvarLotacoes(ano, mudadas.map(l => ({ ...l, lotacao: Math.max(0, Math.round(c.lotacoes[l.omId])) }))); lotacoes = mudadas.length; }
+  if (mudadas.length) { mudadas.forEach(l => { antesLotacoes[l.omId] = l.lotacao; }); await salvarLotacoes(ano, mudadas.map(l => ({ ...l, lotacao: Math.max(0, Math.round(c.lotacoes[l.omId])) }))); lotacoes = mudadas.length; }
+  if (c.id) {
+    const { error } = await supabase.from('simulacoes_tc').update({ aplicado_em: new Date().toISOString(), aplicado_por: usuario || null, antes_valores: antesValores, antes_lotacoes: antesLotacoes, antes_modos: antesModos }).eq('id', c.id);
+    semTabelaSimulacao(error);
+  }
   return { rubricas, lotacoes, diferenca: Math.round(soma * 100) / 100 };
+}
+
+/** Desfaz a aplicação de um cenário: devolve à proposta o que ela tinha antes (valores, modo e lotação) e tira a marca de aplicado. */
+export async function desfazerAplicacao(ano: number, dados: DadosProposta, c: CenarioSimulacao) {
+  if (dados.proposta.status !== 'PROPOSTA') throw new Error(`A proposta de ${ano} está ${dados.proposta.status === 'APROVADA' ? 'aprovada' : 'divulgada'}: reabra a proposta para desfazer.`);
+  if (!c.aplicadoEm || !c.antesValores) throw new Error('Este cenário não tem estado anterior guardado para desfazer.');
+  let rubricas = 0, lotacoes = 0;
+  for (const [n, v] of Object.entries(c.antesValores)) {
+    const r = dados.rubricas.find(x => x.numero === Number(n)); if (!r) continue;
+    const vigente = Math.max(0, Math.round((Number(v) - r.descontoGeral) * 100) / 100);
+    const { error } = await supabase.from('rubricas').update({ valor_previsto: Number(v), valor_anual: vigente }).eq('ano', ano).eq('numero', Number(n));
+    checar(error);
+    if (c.antesModos?.[Number(n)] === 'SUBSIDIOS') {
+      const { error: e } = await supabase.from('rubricas').update({ valor_modo: 'SUBSIDIOS' }).eq('ano', ano).eq('numero', Number(n));
+      if (e && !/valor_modo/.test(e.message || '')) checar(e);
+    }
+    rubricas++;
+  }
+  const ls = dados.lotacoes.filter(l => c.antesLotacoes && l.omId in c.antesLotacoes);
+  if (ls.length) { await salvarLotacoes(ano, ls.map(l => ({ ...l, lotacao: Number(c.antesLotacoes![l.omId]) }))); lotacoes = ls.length; }
+  const { error } = await supabase.from('simulacoes_tc').update({ aplicado_em: null, aplicado_por: null, antes_valores: null, antes_lotacoes: null, antes_modos: null }).eq('id', c.id);
+  semTabelaSimulacao(error);
+  return { rubricas, lotacoes };
 }

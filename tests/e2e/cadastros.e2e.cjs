@@ -2084,14 +2084,29 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       await page.getByRole('button', { name: 'Confirmar' }).click();
       for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== 9000000; i++) await page.waitForTimeout(250);
       ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === 9000000 && db.propostas_tc.every(p => p.status === 'PROPOSTA'), 'Aplicar cenário: grava o valor da rubrica na proposta e ela continua em elaboração');
-      Object.assign(db.rubricas.find(r => r.numero === 1), copia1);
+      // histórico: original guardado sozinho, cenário marcado como aplicado, comparativo livre e PDF
+      for (let i = 0; i < 40 && !db.simulacoes_tc.some(c => c.tipo === 'ORIGINAL'); i++) await page.waitForTimeout(250);
+      const orig = db.simulacoes_tc.find(c => c.tipo === 'ORIGINAL'), cenA = db.simulacoes_tc.find(c => c.nome === 'Cenário A');
+      ok(!!orig && Number(orig.valores['1']) === Number(copia1.valor_previsto), 'Histórico: o original da proposta é guardado antes de aplicar o cenário');
+      for (let i = 0; i < 40 && !cenA.aplicado_em; i++) await page.waitForTimeout(250);
+      ok(!!cenA.aplicado_em && Number(cenA.antes_valores['1']) === Number(copia1.valor_previsto), 'Histórico: o cenário fica marcado como aplicado e guarda o estado anterior');
+      await page.getByTestId('historico-simulacao').getByText(/Aplicado em/).first().waitFor({ timeout: 8000 });
+      ok(await page.getByTestId('comparativo-rubricas').getByText('Manutenção de Telhados').first().isVisible().catch(() => false) || /9\.000\.000,00/.test(await page.getByTestId('comparativo-rubricas').innerText()), 'Histórico: comparativo Original × Proposta atual mostra a rubrica alterada');
+      const [dcmp] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF do comparativo' }).click()]);
+      ok(dcmp.suggestedFilename() === 'comparativo_taxa_condominial_2027.pdf' && fs.readFileSync(await dcmp.path(), 'latin1').startsWith('%PDF'), 'Histórico: exporta o PDF do comparativo');
+      await page.getByRole('button', { name: 'Desfazer aplicação' }).click();
+      await page.getByRole('button', { name: 'Confirmar' }).click();
+      for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== Number(copia1.valor_previsto); i++) await page.waitForTimeout(250);
+      ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === Number(copia1.valor_previsto) && Number(db.rubricas.find(r => r.numero === 1).valor_anual) === Number(copia1.valor_anual), 'Histórico: desfazer a aplicação devolve o valor anterior da rubrica');
+      for (let i = 0; i < 40 && cenA.aplicado_em; i++) await page.waitForTimeout(250);
+      ok(!cenA.aplicado_em, 'Histórico: desfazer tira a marca de aplicado do cenário');
       await page.getByRole('button', { name: 'Recarregar' }).click();
       await page.getByRole('button', { name: '9. Simulação' }).click();
       await page.getByLabel('Cenário salvo').selectOption({ label: 'Cenário A' });
       page.once('dialog', d => d.accept());
       await page.getByRole('button', { name: 'Excluir' }).click();
-      for (let i = 0; i < 40 && db.simulacoes_tc.length; i++) await page.waitForTimeout(250);
-      ok(db.simulacoes_tc.length === 0, 'Cenário: excluir remove só o cenário');
+      for (let i = 0; i < 40 && db.simulacoes_tc.some(c => c.tipo !== 'ORIGINAL'); i++) await page.waitForTimeout(250);
+      ok(db.simulacoes_tc.filter(c => c.tipo !== 'ORIGINAL').length === 0 && db.simulacoes_tc.some(c => c.tipo === 'ORIGINAL'), 'Cenário: excluir remove só o cenário (o original do histórico permanece)');
       await page.getByRole('button', { name: '1. Rubricas' }).click();
     }
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rubricas-responsavel.png'), fullPage: true });
