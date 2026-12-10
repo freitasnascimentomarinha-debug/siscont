@@ -1,0 +1,141 @@
+import React, { useMemo, useState } from 'react';
+import { Download, RotateCcw } from 'lucide-react';
+// @ts-ignore - pacote xlsx sem tipos completos no build
+import * as XLSX from 'xlsx';
+import { Button } from '../ui/Button';
+import { Aviso, brl, entrada } from '../faturamento/comum';
+import { Parametro } from '../../types';
+import { DadosProposta } from '../../services/taxaCondominialService';
+import { calcularTaxaAno } from '../../utils/taxaConsolidada';
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const pct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`);
+const num = (s: string) => { const t = s.replace(/[^\d,.-]/g, ''); const v = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return Number.isFinite(v) ? v : 0; };
+const fmt = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cor = (d: number) => (d > 0.004 ? 'text-red-700' : d < -0.004 ? 'text-emerald-700' : 'text-slate-500');
+
+/**
+ * Simulação da taxa condominial: muda valores das rubricas e a lotação das OM só na memória desta tela e mostra como a taxa
+ * de cada OM ficaria. Nada é gravado (não altera a proposta, não aprova e não publica); sair da tela ou "Recarregar" descarta tudo.
+ */
+export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; parametros: Parametro[]; anterior: Map<string, number> }> = ({ ano, dados, parametros, anterior }) => {
+  const [valores, setValores] = useState<Record<number, number>>({});
+  const [lots, setLots] = useState<Record<string, number>>({});
+  const [reajuste, setReajuste] = useState('0');
+  const rubricas = useMemo(() => dados.rubricas.filter(r => r.destino === 'TC' || r.destino === 'OG'), [dados]);
+  const nomeOM = useMemo(() => new Map(dados.oms.map(o => [o.id, o.nome])), [dados]);
+
+  const base = useMemo(() => calcularTaxaAno(dados, ano, parametros as any), [dados, ano, parametros]);
+  const sim = useMemo(() => calcularTaxaAno({
+    ...dados,
+    rubricas: dados.rubricas.map(r => (r.numero in valores ? { ...r, valorPrevisto: valores[r.numero] } : r)),
+    lotacoes: dados.lotacoes.map(l => (l.omId in lots ? { ...l, lotacao: lots[l.omId] } : l)),
+  }, ano, parametros as any), [dados, ano, parametros, valores, lots]);
+
+  const mudou = Object.keys(valores).length > 0 || Object.keys(lots).length > 0;
+  const limpar = () => { setValores({}); setLots({}); setReajuste('0'); };
+  const aplicarReajuste = () => {
+    const p = num(reajuste);
+    const v: Record<number, number> = {};
+    rubricas.forEach(r => { if (r.valorPrevisto > 0) v[r.numero] = r2(r.valorPrevisto * (1 + p / 100)); });
+    setValores(p === 0 ? {} : v);
+  };
+  const setValor = (numero: number, atual: number, texto: string) => setValores(v => {
+    const novo = num(texto); const { [numero]: _, ...resto } = v;
+    return Math.abs(novo - atual) < 0.005 ? resto : { ...resto, [numero]: novo };
+  });
+  const setLot = (omId: string, atual: number, texto: string) => setLots(v => {
+    const novo = Math.max(0, Math.round(num(texto))); const { [omId]: _, ...resto } = v;
+    return novo === atual ? resto : { ...resto, [omId]: novo };
+  });
+
+  const baseOM = new Map(base.resultado.oms.map(o => [o.omId, o]));
+  const linhas = sim.resultado.oms.map(o => {
+    const b = baseOM.get(o.omId); const antes = b?.mensal ?? 0; const ant = anterior.get(o.omId);
+    return { o, antes, dif: r2(o.mensal - antes), difPct: antes ? Math.round(((o.mensal - antes) / antes) * 10000) / 100 : null, ant, varAnt: ant ? Math.round(((o.mensal - ant) / ant) * 10000) / 100 : null };
+  });
+  const tot = (f: (l: typeof linhas[number]) => number) => r2(linhas.reduce((s, l) => s + f(l), 0));
+  const totRubAtual = r2(rubricas.reduce((s, r) => s + r.valorPrevisto, 0));
+  const totRubSim = r2(rubricas.reduce((s, r) => s + (valores[r.numero] ?? r.valorPrevisto), 0));
+  const lotTerra = dados.lotacoes.filter(l => dados.oms.find(o => o.id === l.omId)?.tipo === 'TERRA' || base.resultado.oms.some(o => o.omId === l.omId));
+
+  const exportar = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      [`SIMULAÇÃO DA TAXA CONDOMINIAL ${ano} (não aprovada, não publicada)`],
+      ['OM', 'MENSAL ATUAL', 'MENSAL SIMULADA', 'DIFERENÇA', 'DIFERENÇA %', `MENSAL ${ano - 1}`, `VARIAÇÃO % SOBRE ${ano - 1}`],
+      ...linhas.map(l => [l.o.nome, l.antes, l.o.mensal, l.dif, l.difPct ?? '', l.ant ?? '', l.varAnt ?? '']),
+      ['TOTAL', tot(l => l.antes), tot(l => l.o.mensal), tot(l => l.dif)],
+    ]), 'SIMULACAO');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['Nº', 'DESPESA', 'VALOR ATUAL', 'VALOR SIMULADO'],
+      ...rubricas.map(r => [r.numero, r.descricao, r.valorPrevisto, valores[r.numero] ?? r.valorPrevisto]),
+    ]), 'RUBRICAS');
+    XLSX.writeFile(wb, `simulacao_taxa_condominial_${ano}.xlsx`);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Aviso tom="amber"><b>Simulação — nada é gravado.</b> Mude valores de rubricas ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs text-slate-600">Reajuste em todas as rubricas (%)
+          <input className={`${entrada} w-24 ml-2 text-right`} inputMode="decimal" value={reajuste} onChange={e => setReajuste(e.target.value)} aria-label="Reajuste percentual das rubricas" />
+        </label>
+        <Button size="sm" variant="secondary" onClick={aplicarReajuste}>Aplicar</Button>
+        <Button size="sm" variant="ghost" onClick={limpar} disabled={!mudou}><RotateCcw size={14} className="mr-1" />Voltar ao valor real</Button>
+        <div className="flex-1" />
+        <Button size="sm" variant="secondary" onClick={exportar}><Download size={14} className="mr-1" />Exportar Excel</Button>
+      </div>
+
+      <div className="grid sm:grid-cols-3 gap-3">
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (valor real)</div><div className="font-bold">{brl(totRubAtual)}</div></div>
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (simulado)</div><div className="font-bold">{brl(totRubSim)} <span className={`text-xs ${cor(totRubSim - totRubAtual)}`}>{totRubSim !== totRubAtual ? `(${totRubSim > totRubAtual ? '+' : ''}${fmt(totRubSim - totRubAtual)})` : ''}</span></div></div>
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Taxa mensal total das OM (simulada)</div><div className="font-bold">{brl(tot(l => l.o.mensal))} <span className={`text-xs ${cor(tot(l => l.dif))}`}>{mudou ? `(${tot(l => l.dif) > 0 ? '+' : ''}${fmt(tot(l => l.dif))})` : ''}</span></div></div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        <div className="overflow-x-auto border border-slate-200 rounded-lg">
+          <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">1. Rubricas — digite o valor a simular</div>
+          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2">Valor real</th><th className="text-right px-2">Simulado</th></tr></thead>
+            <tbody>{rubricas.map(r => {
+              const v = valores[r.numero]; const mudada = v !== undefined;
+              return (
+                <tr key={r.numero} className={`border-t ${mudada ? 'bg-amber-50' : ''}`}>
+                  <td className="px-2 py-1 text-slate-500">{r.numero}</td><td className="px-2">{r.descricao}</td>
+                  <td className="px-2 text-right whitespace-nowrap">{fmt(r.valorPrevisto)}</td>
+                  <td className="px-1"><input className={`${entrada} w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}-${reajuste}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
+                </tr>
+              );
+            })}</tbody></table>
+        </div>
+
+        <div className="space-y-4">
+          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+            <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">2. Como fica a taxa mensal de cada OM</div>
+            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Atual</th><th className="text-right px-2">Simulada</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th><th className="text-right px-2" title={`Taxa mensal de ${ano - 1}`}>{ano - 1}</th><th className="text-right px-2" title={`Simulada × ${ano - 1}`}>× {ano - 1}</th></tr></thead>
+              <tbody>{linhas.map(l => (
+                <tr key={l.o.omId} className="border-t"><td className="px-2 py-1">{l.o.nome}</td>
+                  <td className="px-2 text-right whitespace-nowrap">{fmt(l.antes)}</td><td className="px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
+                  <td className={`px-2 text-right whitespace-nowrap ${cor(l.dif)}`}>{fmt(l.dif)}</td><td className={`px-2 text-right ${cor(l.dif)}`}>{pct(l.difPct)}</td>
+                  <td className="px-2 text-right whitespace-nowrap text-slate-500">{l.ant ? fmt(l.ant) : '—'}</td><td className="px-2 text-right text-slate-500">{pct(l.varAnt)}</td></tr>
+              ))}
+              {!linhas.length && <tr><td colSpan={7} className="px-2 py-3 text-center text-slate-400">Sem OM com lotação neste exercício.</td></tr>}
+              </tbody>
+              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif))}`}>{fmt(tot(l => l.dif))}</td><td colSpan={3} /></tr></tfoot>}
+            </table>
+          </div>
+
+          <details className="border border-slate-200 rounded-lg">
+            <summary className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 cursor-pointer">3. Lotação das OM (opcional) — simule mais ou menos militares</summary>
+            <table className="w-full text-xs"><thead className="text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Lotação real</th><th className="text-right px-2">Simulada</th></tr></thead>
+              <tbody>{lotTerra.map(l => (
+                <tr key={l.omId} className={`border-t ${l.omId in lots ? 'bg-amber-50' : ''}`}><td className="px-2 py-1">{nomeOM.get(l.omId) || l.omId}</td><td className="px-2 text-right">{l.lotacao}</td>
+                  <td className="px-1"><input className={`${entrada} w-20 text-xs text-right`} inputMode="numeric" key={`${l.omId}-${lots[l.omId] ?? 'x'}`} defaultValue={lots[l.omId] ?? l.lotacao} onBlur={e => setLot(l.omId, l.lotacao, e.target.value)} aria-label={`Lotação simulada de ${nomeOM.get(l.omId) || l.omId}`} /></td></tr>
+              ))}</tbody></table>
+          </details>
+        </div>
+      </div>
+    </div>
+  );
+};

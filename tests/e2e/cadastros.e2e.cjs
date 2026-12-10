@@ -2029,6 +2029,23 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/1T \(EN\) TESTE/.test(await page.getByTestId('aba-responsaveis').innerText()) && await page.getByTestId('aba-responsaveis').getByText('sem subsídio').first().isVisible(), 'aba Responsáveis: agrupa por responsável e marca "sem subsídio"');
     await page.getByRole('button', { name: '1. Rubricas' }).click();
     ok(/3 \(1T \(EN\) TESTE\)/.test(await page.getByTestId('alerta-sem-subsidio').locator('..').innerText()), 'alerta de "sem subsídio" mostra o responsável da rubrica');
+    // simulação: muda valor de rubrica só na tela (nada é gravado) e o resultado acompanha
+    {
+      const fotoBanco = JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]);
+      await page.getByRole('button', { name: '9. Simulação' }).click();
+      await page.getByText('Simulação — nada é gravado.').waitFor();
+      const totalSim = async () => (await page.getByText('Taxa mensal total das OM (simulada)').locator('..').innerText());
+      const antesTxt = await totalSim();
+      await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).fill('9.000.000,00');
+      await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).blur();
+      for (let i = 0; i < 40 && (await totalSim()) === antesTxt; i++) await page.waitForTimeout(250);
+      ok((await totalSim()) !== antesTxt, 'Simulação: mudar o valor de uma rubrica muda a taxa mensal simulada das OM');
+      ok(JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]) === fotoBanco, 'Simulação: nada é gravado no banco (rubricas, lotação e proposta intactas)');
+      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
+      for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
+      ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao valor real" restaura o resultado');
+      await page.getByRole('button', { name: '1. Rubricas' }).click();
+    }
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rubricas-responsavel.png'), fullPage: true });
     // PDF desta página (Rubricas da taxa condominial)
     const [dpr] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF das rubricas' }).click()]);
