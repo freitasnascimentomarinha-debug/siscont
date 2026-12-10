@@ -30,7 +30,7 @@ function novoBanco() {
     invoices: [{ id: 'i1', ug: '91645', client: 'Corveta Barroso' }],
     received_documents: [], payment_allocations: [],
     precos: [], medicoes: [], atracacoes: [], lotes_faturamento: [], contestacoes: [], taxas_poupanca: [], rubricas: [], cobrancas: [], contratos: [], cash_flow_exits: [],
-    propostas_tc: [], lotacoes_tc: [], matriz_tc: [], descontos_tc: [], atracacao_anual: [], auditoria: [], pendentes_tc: [], creditos_acerto_uso: [], creditos_om: [], meses_sem_movimento: [], apuracoes_ond: [], om_historico: [], regime_ond: [], oms_nao_duplicadas: [], subsidios_tc: [], anexos_tc: [], fechados_tc: [], extratos_tc: [],
+    propostas_tc: [], simulacoes_tc: [], lotacoes_tc: [], matriz_tc: [], descontos_tc: [], atracacao_anual: [], auditoria: [], pendentes_tc: [], creditos_acerto_uso: [], creditos_om: [], meses_sem_movimento: [], apuracoes_ond: [], om_historico: [], regime_ond: [], oms_nao_duplicadas: [], subsidios_tc: [], anexos_tc: [], fechados_tc: [], extratos_tc: [],
   };
 }
 
@@ -2044,6 +2044,27 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
       ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao valor real" restaura o resultado');
+      // cenários: salvar (só o que mudou), reabrir e comparar
+      await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).fill('9.000.000,00');
+      await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).blur();
+      for (let i = 0; i < 40 && (await totalSim()) === antesTxt; i++) await page.waitForTimeout(250);
+      const totalCenario = await totalSim();
+      await page.getByLabel('Nome do cenário').fill('Cenário A');
+      await page.getByRole('button', { name: 'Salvar cenário' }).click();
+      for (let i = 0; i < 40 && !db.simulacoes_tc.length; i++) await page.waitForTimeout(250);
+      ok(db.simulacoes_tc.length === 1 && db.simulacoes_tc[0].nome === 'Cenário A' && Number(db.simulacoes_tc[0].valores['1']) === 9000000, 'Cenário: grava só os valores mudados da simulação');
+      ok(JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]) === fotoBanco, 'Cenário: salvar não altera rubricas, lotação nem proposta');
+      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
+      for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
+      await page.getByLabel('Cenário salvo').selectOption({ label: 'Cenário A' });
+      for (let i = 0; i < 40 && (await totalSim()) !== totalCenario; i++) await page.waitForTimeout(250);
+      ok((await totalSim()) === totalCenario, 'Cenário: abrir um cenário salvo recarrega os valores simulados');
+      await page.getByLabel('Comparar com o cenário').selectOption({ label: 'Cenário A' });
+      ok(await page.getByRole('columnheader', { name: 'Cenário A' }).isVisible(), 'Cenário: coluna de comparação com o cenário escolhido');
+      page.once('dialog', d => d.accept());
+      await page.getByRole('button', { name: 'Excluir' }).click();
+      for (let i = 0; i < 40 && db.simulacoes_tc.length; i++) await page.waitForTimeout(250);
+      ok(db.simulacoes_tc.length === 0, 'Cenário: excluir remove só o cenário');
       await page.getByRole('button', { name: '1. Rubricas' }).click();
     }
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'rubricas-responsavel.png'), fullPage: true });

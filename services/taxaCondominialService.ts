@@ -463,3 +463,25 @@ export async function criarRubricaOutrosGastos(ano: number, descricao: string): 
   await salvarRubricasProposta(ano, [nova]);
   return numero;
 }
+
+// ================================================================== Simulações (cenários da taxa; não alteram a proposta)
+export interface CenarioSimulacao { id: string; ano: number; nome: string; valores: Record<number, number>; lotacoes: Record<string, number>; reajuste: string; criadoPor: string | null; criadoEm: string }
+const semTabelaSimulacao = (error: any) => {
+  if (error && /does not exist|schema cache|Could not find/i.test(error.message || '') && /simulacoes_tc/.test(error.message || '')) throw new Error('Para salvar cenários, execute o script supabase/migrations/052_simulacoes_taxa.sql no Supabase.');
+  checar(error);
+};
+export async function listarCenarios(ano: number): Promise<CenarioSimulacao[]> {
+  const { data, error } = await supabase.from('simulacoes_tc').select('*').eq('ano', ano).order('created_at');
+  if (error && /simulacoes_tc/.test(error.message || '') && /does not exist|schema cache|Could not find/i.test(error.message || '')) return [];
+  checar(error);
+  return (data || []).map((x: any) => ({ id: x.id, ano: x.ano, nome: x.nome, valores: x.valores || {}, lotacoes: x.lotacoes || {}, reajuste: x.reajuste || '0', criadoPor: x.criado_por, criadoEm: x.created_at }));
+}
+export async function salvarCenario(c: { ano: number; nome: string; valores: Record<number, number>; lotacoes: Record<string, number>; reajuste: string }, usuario: string, id?: string) {
+  const reg = { ano: c.ano, nome: c.nome.trim(), valores: c.valores, lotacoes: c.lotacoes, reajuste: c.reajuste, criado_por: usuario || null };
+  const { error } = id ? await supabase.from('simulacoes_tc').update(reg).eq('id', id) : await supabase.from('simulacoes_tc').insert({ id: uuidv4(), ...reg });
+  semTabelaSimulacao(error);
+}
+export async function excluirCenario(id: string) {
+  const { error } = await supabase.from('simulacoes_tc').delete().eq('id', id);
+  semTabelaSimulacao(error);
+}

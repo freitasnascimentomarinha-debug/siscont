@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Download, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, RotateCcw, Save, Trash2 } from 'lucide-react';
 // @ts-ignore - pacote xlsx sem tipos completos no build
 import * as XLSX from 'xlsx';
 import { Button } from '../ui/Button';
 import { Aviso, brl, entrada } from '../faturamento/comum';
 import { Parametro } from '../../types';
-import { DadosProposta } from '../../services/taxaCondominialService';
+import { CenarioSimulacao, DadosProposta, excluirCenario, listarCenarios, salvarCenario } from '../../services/taxaCondominialService';
+import { notify } from '../../utils/notify';
 import { calcularTaxaAno } from '../../utils/taxaConsolidada';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -18,10 +19,17 @@ const cor = (d: number) => (d > 0.004 ? 'text-red-700' : d < -0.004 ? 'text-emer
  * Simulação da taxa condominial: muda valores das rubricas e a lotação das OM só na memória desta tela e mostra como a taxa
  * de cada OM ficaria. Nada é gravado (não altera a proposta, não aprova e não publica); sair da tela ou "Recarregar" descarta tudo.
  */
-export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; parametros: Parametro[]; anterior: Map<string, number> }> = ({ ano, dados, parametros, anterior }) => {
+export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; parametros: Parametro[]; anterior: Map<string, number>; podeEditar?: boolean; usuario?: string }> = ({ ano, dados, parametros, anterior, podeEditar = false, usuario = '' }) => {
   const [valores, setValores] = useState<Record<number, number>>({});
   const [lots, setLots] = useState<Record<string, number>>({});
   const [reajuste, setReajuste] = useState('0');
+  // cenários salvos (guardam só o que foi mudado; não alteram a proposta)
+  const [cenarios, setCenarios] = useState<CenarioSimulacao[]>([]);
+  const [cenarioId, setCenarioId] = useState('');
+  const [nome, setNome] = useState('');
+  const [comparar, setComparar] = useState('');
+  const recarregarCenarios = () => listarCenarios(ano).then(setCenarios).catch(e => notify.fail('Erro ao carregar cenários', e));
+  useEffect(() => { setCenarioId(''); setComparar(''); setNome(''); recarregarCenarios(); }, [ano]);
   const rubricas = useMemo(() => dados.rubricas.filter(r => r.destino === 'TC' || r.destino === 'OG'), [dados]);
   const nomeOM = useMemo(() => new Map(dados.oms.map(o => [o.id, o.nome])), [dados]);
 
@@ -31,6 +39,32 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     rubricas: dados.rubricas.map(r => (r.numero in valores ? { ...r, valorPrevisto: valores[r.numero] } : r)),
     lotacoes: dados.lotacoes.map(l => (l.omId in lots ? { ...l, lotacao: lots[l.omId] } : l)),
   }, ano, parametros as any), [dados, ano, parametros, valores, lots]);
+
+  const simDe = (v: Record<number, number>, l: Record<string, number>) => calcularTaxaAno({
+    ...dados,
+    rubricas: dados.rubricas.map(r => (r.numero in v ? { ...r, valorPrevisto: v[r.numero] } : r)),
+    lotacoes: dados.lotacoes.map(x => (x.omId in l ? { ...x, lotacao: l[x.omId] } : x)),
+  }, ano, parametros as any).resultado;
+  const outro = cenarios.find(c => c.id === comparar);
+  const outroPorOM = useMemo(() => new Map(outro ? simDe(outro.valores, outro.lotacoes).oms.map(o => [o.omId, o.mensal]) : []), [outro, dados, ano, parametros]);
+  const abrir = (id: string) => {
+    setCenarioId(id); const c = cenarios.find(x => x.id === id);
+    if (!c) { setNome(''); return; }
+    setValores({ ...c.valores }); setLots({ ...c.lotacoes }); setReajuste(c.reajuste || '0'); setNome(c.nome);
+  };
+  const gravar = async (novo: boolean) => {
+    if (!nome.trim()) { notify.error('Dê um nome ao cenário.'); return; }
+    try {
+      await salvarCenario({ ano, nome, valores, lotacoes: lots, reajuste }, usuario, novo ? undefined : cenarioId || undefined);
+      notify.success(`Cenário "${nome.trim()}" salvo. A proposta não foi alterada.`);
+      await recarregarCenarios();
+      if (novo || !cenarioId) { const l = await listarCenarios(ano); setCenarios(l); const c = l.filter(x => x.nome === nome.trim()).pop(); if (c) setCenarioId(c.id); }
+    } catch (e) { notify.fail('Erro', e); }
+  };
+  const apagar = async () => {
+    const c = cenarios.find(x => x.id === cenarioId); if (!c || !window.confirm(`Excluir o cenário "${c.nome}"? A proposta não é afetada.`)) return;
+    try { await excluirCenario(c.id); setCenarioId(''); setNome(''); notify.success('Cenário excluído.'); await recarregarCenarios(); } catch (e) { notify.fail('Erro', e); }
+  };
 
   const mudou = Object.keys(valores).length > 0 || Object.keys(lots).length > 0;
   const limpar = () => { setValores({}); setLots({}); setReajuste('0'); };
@@ -78,6 +112,27 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     <div className="space-y-4">
       <Aviso tom="amber"><b>Simulação — nada é gravado.</b> Mude valores de rubricas ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
 
+      <div className="flex flex-wrap items-end gap-2 p-3 rounded-lg border border-slate-200 bg-white" data-testid="cenarios">
+        <label className="text-xs text-slate-600">Cenário
+          <select className={`${entrada} ml-2`} value={cenarioId} onChange={e => abrir(e.target.value)} aria-label="Cenário salvo">
+            <option value="">(simulação nova)</option>
+            {cenarios.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </label>
+        {podeEditar && <>
+          <input className={`${entrada} w-48`} placeholder="Nome do cenário" value={nome} onChange={e => setNome(e.target.value)} aria-label="Nome do cenário" />
+          <Button size="sm" onClick={() => gravar(!cenarioId)}><Save size={14} className="mr-1" />{cenarioId ? 'Atualizar cenário' : 'Salvar cenário'}</Button>
+          {cenarioId && <Button size="sm" variant="secondary" onClick={() => gravar(true)}>Salvar como novo</Button>}
+          {cenarioId && <Button size="sm" variant="ghost" onClick={apagar}><Trash2 size={14} className="mr-1" />Excluir</Button>}
+        </>}
+        <label className="text-xs text-slate-600 ml-auto">Comparar com
+          <select className={`${entrada} ml-2`} value={comparar} onChange={e => setComparar(e.target.value)} aria-label="Comparar com o cenário">
+            <option value="">(nenhum)</option>
+            {cenarios.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </label>
+      </div>
+
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs text-slate-600">Reajuste em todas as rubricas (%)
           <input className={`${entrada} w-24 ml-2 text-right`} inputMode="decimal" value={reajuste} onChange={e => setReajuste(e.target.value)} aria-label="Reajuste percentual das rubricas" />
@@ -113,7 +168,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <div className="space-y-4">
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">2. Como fica a taxa mensal de cada OM</div>
-            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Atual</th><th className="text-right px-2">Simulada</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th><th className="text-right px-2" title={`Taxa mensal de ${ano - 1}`}>{ano - 1}</th><th className="text-right px-2" title={`Simulada × ${ano - 1}`}>× {ano - 1}</th></tr></thead>
+            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Atual</th><th className="text-right px-2">Simulada</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th><th className="text-right px-2" title={`Taxa mensal de ${ano - 1}`}>{ano - 1}</th><th className="text-right px-2" title={`Simulada × ${ano - 1}`}>× {ano - 1}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
               <tbody>{linhas.map(l => (
                 <tr key={l.o.omId} className="border-t"><td className="px-2 py-1">{l.o.nome}</td>
                   <td className="px-2 text-right whitespace-nowrap">{fmt(l.antes)}</td><td className="px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
@@ -122,7 +177,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
               ))}
               {!linhas.length && <tr><td colSpan={7} className="px-2 py-3 text-center text-slate-400">Sem OM com lotação neste exercício.</td></tr>}
               </tbody>
-              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif))}`}>{fmt(tot(l => l.dif))}</td><td colSpan={3} /></tr></tfoot>}
+              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif))}`}>{fmt(tot(l => l.dif))}</td><td colSpan={3} />{outro && <td className="px-2 text-right">{fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))}</td>}</tr></tfoot>}
             </table>
           </div>
 
