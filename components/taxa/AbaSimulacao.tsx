@@ -174,7 +174,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     const alteradas = rubricas.filter(r => r.numero in valores);
     const lotAlt = lotTerra.filter(l => l.omId in lots);
     baixarRelatorio({
-      titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'l',
+      titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'p',
       linhas: [`Simulação${nomeCen ? ` "${nomeCen}"` : ''} · gerado em ${hojeISO().split('-').reverse().join('/')}. Documento de estudo: não é a proposta aprovada nem a tabela publicada.`,
         'Valores simulados só para comparação; a proposta, as faturas e os Preços do exercício não foram alterados.'],
       cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], [`Taxa mensal paga em ${ano - 1}`, brl(tot(l => l.antes ?? 0))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
@@ -182,7 +182,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         { titulo: 'Taxa mensal de cada OM', head: ['OM', `Paga em ${ano - 1}`, 'Simulada', 'Diferença', '%', `Proposto ${ano}`, ...(outro ? [outro.nome] : [])],
           body: linhas.map(l => [l.o.nome, l.antes === null ? '-' : fmt(l.antes) + (l.calculado ? ' *' : ''), fmt(l.o.mensal), l.dif === null ? '-' : fmt(l.dif), pct(l.difPct), fmt(l.prop), ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
           total: ['Total', fmt(tot(l => l.antes ?? 0)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif ?? 0)), '', fmt(tot(l => l.prop)), ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
-          direita: [1, 2, 3, 4, 5, ...(outro ? [6] : [])], fonte: 8, inteira: true },
+          direita: [1, 2, 3, 4, 5, ...(outro ? [6] : [])], compacta: true, inteira: true },
         { titulo: `Rubricas da simulação (todas; as ajustadas estão em destaque) — ajustadas: ${alteradas.length} de ${rubricas.length}`, head: ['Nº', 'Despesa', `Proposto ${ano}`, `Atual ${ano - 1}`, 'Simulado', `× ${ano - 1}`, 'Situação'],
           body: rubricas.map(r => { const aj = r.numero in valores; const sim = aj ? valores[r.numero] : r.valorPrevisto;
             return [r.numero, r.descricao, fmt(r.valorPrevisto), r.gastoAnterior ? fmt(r.gastoAnterior) : '-', fmt(sim), r.gastoAnterior ? pct(Math.round(((sim - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '-', aj ? 'AJUSTADO' : `proposto ${ano}`]; }),
