@@ -326,6 +326,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       resultados.push([nome, 'OK']);
     } catch (e) {
       console.log('  ✗ ' + e.message.split('\n')[0]);
+      if (erros.length) console.log('    erros de JavaScript na página: ' + erros.join(' | ').slice(0, 600));
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `FALHA-${nome.replace(/\W+/g, '_')}.png`), fullPage: true });
       resultados.push([nome, 'FALHOU']);
     }
@@ -2034,7 +2035,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       const fotoBanco = JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]);
       await page.getByRole('button', { name: '9. Simulação' }).click();
       await page.getByText('Simulação — nada é gravado.').waitFor();
-      const totalSim = async () => (await page.getByText('Taxa mensal total das OM (simulada)').locator('..').innerText());
+      const totalSim = async () => (await page.getByText('Rubricas da taxa (simulado)').locator('..').innerText());
       const antesTxt = await totalSim();
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).fill('9.000.000,00');
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).blur();
@@ -2044,6 +2045,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       await page.getByRole('button', { name: 'Voltar ao proposto' }).click();
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
       ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao proposto" restaura o resultado');
+      // a comparação da tabela por OM é com o valor atual de 2026 (rubricas), não com o proposto de 2027
+      ok(await page.getByRole('columnheader', { name: 'Atual 2026' }).first().isVisible() && await page.getByRole('columnheader', { name: 'Proposto 2027' }).last().isVisible(), 'Simulação: tabela por OM compara com o valor atual de 2026 e mostra o proposto de 2027 como referência');
       // percentual só nas rubricas marcadas, em cima do valor ATUAL de 2026 (não do proposto de 2027)
       const rb1 = db.rubricas.find(r => r.numero === 1); const gaOrig = rb1.gasto_anterior; rb1.gasto_anterior = 1000;
       await page.getByRole('button', { name: 'Recarregar' }).click();

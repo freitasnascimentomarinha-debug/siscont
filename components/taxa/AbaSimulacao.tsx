@@ -12,6 +12,7 @@ import { notify } from '../../utils/notify';
 import { baixarRelatorio } from '../../utils/pdfRelatorio';
 import { hojeISO } from '../../utils/datas';
 import { calcularTaxaAno } from '../../utils/taxaConsolidada';
+import { simularTaxa } from '../../utils/simulacaoTaxa';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`);
@@ -132,13 +133,19 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     return novo === atual ? resto : { ...resto, [omId]: novo };
   });
 
-  const baseOM = new Map(base.resultado.oms.map(o => [o.omId, o]));
+  // A comparação da simulação é com o VALOR ATUAL de cada rubrica em ano-1 (o consolidado, depois dos descontos): taxa de cada OM
+  // calculada com esses valores (lotação e matriz do ano da proposta) × taxa com os valores da simulação.
+  // O proposto do ano (donos das rubricas) é a referência: vale nas rubricas que não foram ajustadas.
+  const atualAnterior = useMemo(() => simularTaxa(dados, ano, parametros, Object.fromEntries(rubricas.map(r => [r.numero, r.gastoAnterior ?? 0])), {}).resultado, [dados, ano, parametros, rubricas]);
+  const atualOM = new Map(atualAnterior.oms.map(o => [o.omId, o.mensal]));
+  const propostoOM = new Map(base.resultado.oms.map(o => [o.omId, o.mensal]));
   const linhas = sim.resultado.oms.map(o => {
-    const b = baseOM.get(o.omId); const antes = b?.mensal ?? 0; const ant = anterior.get(o.omId);
-    return { o, antes, dif: r2(o.mensal - antes), difPct: antes ? Math.round(((o.mensal - antes) / antes) * 10000) / 100 : null, ant, varAnt: ant ? Math.round(((o.mensal - ant) / ant) * 10000) / 100 : null };
+    const antes = atualOM.get(o.omId) ?? 0; const prop = propostoOM.get(o.omId) ?? 0; const ant = anterior.get(o.omId);
+    return { o, antes, prop, dif: r2(o.mensal - antes), difPct: antes ? Math.round(((o.mensal - antes) / antes) * 10000) / 100 : null, ant, varAnt: ant ? Math.round(((o.mensal - ant) / ant) * 10000) / 100 : null };
   });
   const tot = (f: (l: typeof linhas[number]) => number) => r2(linhas.reduce((s, l) => s + f(l), 0));
   const totRubAtual = r2(rubricas.reduce((s, r) => s + r.valorPrevisto, 0));
+  const totRubAnt = r2(rubricas.reduce((s, r) => s + (r.gastoAnterior ?? 0), 0));
   const totRubSim = r2(rubricas.reduce((s, r) => s + (valores[r.numero] ?? r.valorPrevisto), 0));
   const lotTerra = dados.lotacoes.filter(l => dados.oms.find(o => o.id === l.omId)?.tipo === 'TERRA' || base.resultado.oms.some(o => o.omId === l.omId));
 
@@ -146,9 +153,9 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       [`SIMULAÇÃO DA TAXA CONDOMINIAL ${ano} (não aprovada, não publicada)`],
-      ['OM', `MENSAL PROPOSTO ${ano}`, 'MENSAL SIMULADA', 'DIFERENÇA S/ PROPOSTO', '% S/ PROPOSTO', `MENSAL PUBLICADO ${ano - 1}`, `SIMULADA × ${ano - 1} (%)`],
-      ...linhas.map(l => [l.o.nome, l.antes, l.o.mensal, l.dif, l.difPct ?? '', l.ant ?? '', l.varAnt ?? '']),
-      ['TOTAL', tot(l => l.antes), tot(l => l.o.mensal), tot(l => l.dif)],
+      ['OM', `MENSAL ATUAL ${ano - 1} (rubricas)`, 'MENSAL SIMULADA', 'DIFERENÇA', '%', `MENSAL PROPOSTO ${ano}`, `MENSAL PUBLICADO ${ano - 1}`],
+      ...linhas.map(l => [l.o.nome, l.antes, l.o.mensal, l.dif, l.difPct ?? '', l.prop, l.ant ?? '']),
+      ['TOTAL', tot(l => l.antes), tot(l => l.o.mensal), tot(l => l.dif), '', tot(l => l.prop)],
     ]), 'SIMULACAO');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['Nº', 'DESPESA', `PROPOSTO ${ano}`, `ATUAL ${ano - 1}`, 'VALOR SIMULADO'],
@@ -165,11 +172,11 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'l',
       linhas: [`Simulação${nomeCen ? ` "${nomeCen}"` : ''} · gerado em ${hojeISO().split('-').reverse().join('/')}. Documento de estudo: não é a proposta aprovada nem a tabela publicada.`,
         'Valores simulados só para comparação; a proposta, as faturas e os Preços do exercício não foram alterados.'],
-      cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], [`Taxa mensal das OM (proposto ${ano})`, brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
+      cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], [`Taxa mensal das OM (atual ${ano - 1})`, brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
       tabelas: [
-        { titulo: 'Taxa mensal de cada OM', head: ['OM', `Proposto ${ano}`, 'Simulada', 'Dif. s/ proposto', '% s/ proposto', `Publicado ${ano - 1}`, `× ${ano - 1}`, ...(outro ? [outro.nome] : [])],
-          body: linhas.map(l => [l.o.nome, fmt(l.antes), fmt(l.o.mensal), fmt(l.dif), pct(l.difPct), l.ant ? fmt(l.ant) : '-', pct(l.varAnt), ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
-          total: ['Total', fmt(tot(l => l.antes)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif)), '', '', '', ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
+        { titulo: 'Taxa mensal de cada OM', head: ['OM', `Atual ${ano - 1}`, 'Simulada', 'Diferença', '%', `Proposto ${ano}`, `Publicado ${ano - 1}`, ...(outro ? [outro.nome] : [])],
+          body: linhas.map(l => [l.o.nome, fmt(l.antes), fmt(l.o.mensal), fmt(l.dif), pct(l.difPct), fmt(l.prop), l.ant ? fmt(l.ant) : '-', ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
+          total: ['Total', fmt(tot(l => l.antes)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif)), '', fmt(tot(l => l.prop)), '', ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
           direita: [1, 2, 3, 4, 5, 6, ...(outro ? [7] : [])], fonte: 8 },
         { titulo: alteradas.length ? 'Rubricas alteradas na simulação' : 'Rubricas (nenhuma alterada: simulação igual ao proposto)', head: ['Nº', 'Despesa', `Proposto ${ano}`, `Atual ${ano - 1}`, 'Simulado', `× ${ano - 1}`, 'Diferença'],
           body: (alteradas.length ? alteradas : []).map(r => [r.numero, r.descricao, fmt(r.valorPrevisto), r.gastoAnterior ? fmt(r.gastoAnterior) : '-', fmt(valores[r.numero]), r.gastoAnterior ? pct(Math.round(((valores[r.numero] - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '-', fmt(valores[r.numero] - r.valorPrevisto)]), direita: [2, 3, 4, 5, 6], larguras: [12, 105, 34, 34, 34, 22, 34] },
@@ -180,7 +187,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
 
   return (
     <div className="space-y-4">
-      <Aviso tom="amber"><b>Simulação — nada é gravado.</b> O valor proposto pelos responsáveis das rubricas em {ano} fica na coluna "Proposto"; o percentual de reajuste incide sobre o "Atual {ano - 1}" (consolidado, depois dos descontos). Mude valores ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
+      <Aviso tom="amber"><b>Simulação — nada é gravado.</b> O percentual de reajuste incide sobre o valor "Atual {ano - 1}" de cada rubrica (consolidado, depois dos descontos); as rubricas que você não ajustar ficam no "Proposto {ano}" (valor dos responsáveis). A tabela por OM compara a taxa com o atual de {ano - 1} × a simulada. Mude valores ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
 
       <div className="flex flex-wrap items-end gap-2 p-3 rounded-lg border border-slate-200 bg-white" data-testid="cenarios">
         <label className="text-xs text-slate-600">Cenário
@@ -224,10 +231,11 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <Button size="sm" variant="secondary" onClick={exportar}><Download size={14} className="mr-1" />Exportar Excel</Button>
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className="grid sm:grid-cols-4 gap-3">
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (atual {ano - 1})</div><div className="font-bold">{brl(totRubAnt)}</div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (proposto {ano})</div><div className="font-bold">{brl(totRubAtual)}</div></div>
-        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (simulado)</div><div className="font-bold">{brl(totRubSim)} <span className={`text-xs ${cor(totRubSim - totRubAtual)}`}>{totRubSim !== totRubAtual ? `(${totRubSim > totRubAtual ? '+' : ''}${fmt(totRubSim - totRubAtual)})` : ''}</span></div></div>
-        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Taxa mensal total das OM (simulada)</div><div className="font-bold">{brl(tot(l => l.o.mensal))} <span className={`text-xs ${cor(tot(l => l.dif))}`}>{mudou ? `(${tot(l => l.dif) > 0 ? '+' : ''}${fmt(tot(l => l.dif))})` : ''}</span></div></div>
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (simulado)</div><div className="font-bold">{brl(totRubSim)} <span className={`text-xs ${cor(totRubSim - totRubAnt)}`}>{totRubSim !== totRubAnt ? `(${totRubSim > totRubAnt ? '+' : ''}${fmt(totRubSim - totRubAnt)} s/ ${ano - 1})` : ''}</span></div></div>
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Taxa mensal total das OM (simulada)</div><div className="font-bold">{brl(tot(l => l.o.mensal))} <span className={`text-xs ${cor(tot(l => l.dif))}`}>{Math.abs(tot(l => l.dif)) >= 0.005 ? `(${tot(l => l.dif) > 0 ? '+' : ''}${fmt(tot(l => l.dif))} s/ atual ${ano - 1})` : ''}</span></div></div>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4 items-start">
@@ -253,16 +261,16 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <div className="space-y-4">
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">2. Como fica a taxa mensal de cada OM</div>
-            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2" title={`Taxa mensal calculada com os valores propostos para ${ano} (o que está na proposta)`}>Proposto {ano}</th><th className="text-right px-2" title="Taxa mensal com os valores da simulação">Simulada</th><th className="text-right px-2" title={`Simulada menos a taxa com o proposto ${ano}`}>Dif. s/ proposto</th><th className="text-right px-2" title={`Simulada sobre a taxa com o proposto ${ano}`}>% s/ proposto</th><th className="text-right px-2" title={`Taxa mensal publicada nos Preços de ${ano - 1}, depois dos descontos`}>Publicado {ano - 1}</th><th className="text-right px-2" title={`Simulada sobre a taxa publicada em ${ano - 1}`}>× {ano - 1}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
+            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2" title={`Taxa mensal calculada com o valor atual (consolidado) de cada rubrica em ${ano - 1}, com a lotação e a matriz de ${ano}`}>Atual {ano - 1}</th><th className="text-right px-2" title="Taxa mensal com os valores da simulação (rubricas ajustadas) e o proposto nas demais">Simulada</th><th className="text-right px-2" title={`Simulada menos o atual de ${ano - 1}`}>Diferença</th><th className="text-right px-2" title={`Simulada sobre o atual de ${ano - 1}`}>%</th><th className="text-right px-2" title={`Taxa mensal com os valores propostos para ${ano} (referência)`}>Proposto {ano}</th><th className="text-right px-2" title={`Taxa mensal publicada nos Preços de ${ano - 1} (conferência)`}>Publicado {ano - 1}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
               <tbody>{linhas.map(l => (
                 <tr key={l.o.omId} className="border-t"><td className="px-2 py-1">{l.o.nome}</td>
                   <td className="px-2 text-right whitespace-nowrap">{fmt(l.antes)}</td><td className="px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
                   <td className={`px-2 text-right whitespace-nowrap ${cor(l.dif)}`}>{fmt(l.dif)}</td><td className={`px-2 text-right ${cor(l.dif)}`}>{pct(l.difPct)}</td>
-                  <td className="px-2 text-right whitespace-nowrap text-slate-500">{l.ant ? fmt(l.ant) : '—'}</td><td className="px-2 text-right text-slate-500">{pct(l.varAnt)}</td></tr>
+                  <td className="px-2 text-right whitespace-nowrap text-slate-500">{fmt(l.prop)}</td><td className="px-2 text-right whitespace-nowrap text-slate-500">{l.ant ? fmt(l.ant) : '—'}</td></tr>
               ))}
               {!linhas.length && <tr><td colSpan={7} className="px-2 py-3 text-center text-slate-400">Sem OM com lotação neste exercício.</td></tr>}
               </tbody>
-              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif))}`}>{fmt(tot(l => l.dif))}</td><td colSpan={3} />{outro && <td className="px-2 text-right">{fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))}</td>}</tr></tfoot>}
+              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif))}`}>{fmt(tot(l => l.dif))}</td><td className="px-2 text-right">{fmt(tot(l => l.prop))}</td><td />{outro && <td className="px-2 text-right">{fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))}</td>}</tr></tfoot>}
             </table>
           </div>
 
