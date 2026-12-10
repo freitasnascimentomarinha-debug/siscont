@@ -5,7 +5,8 @@ import * as XLSX from 'xlsx';
 import { Button } from '../ui/Button';
 import { Aviso, brl, entrada } from '../faturamento/comum';
 import { Parametro } from '../../types';
-import { CenarioSimulacao, DadosProposta, excluirCenario, listarCenarios, salvarCenario } from '../../services/taxaCondominialService';
+import { ConfirmModal } from '../ui/Modal';
+import { CenarioSimulacao, DadosProposta, aplicarCenario, excluirCenario, listarCenarios, salvarCenario } from '../../services/taxaCondominialService';
 import { notify } from '../../utils/notify';
 import { baixarRelatorio } from '../../utils/pdfRelatorio';
 import { hojeISO } from '../../utils/datas';
@@ -21,7 +22,7 @@ const cor = (d: number) => (d > 0.004 ? 'text-red-700' : d < -0.004 ? 'text-emer
  * Simulação da taxa condominial: muda valores das rubricas e a lotação das OM só na memória desta tela e mostra como a taxa
  * de cada OM ficaria. Nada é gravado (não altera a proposta, não aprova e não publica); sair da tela ou "Recarregar" descarta tudo.
  */
-export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; parametros: Parametro[]; anterior: Map<string, number>; podeEditar?: boolean; usuario?: string }> = ({ ano, dados, parametros, anterior, podeEditar = false, usuario = '' }) => {
+export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; parametros: Parametro[]; anterior: Map<string, number>; podeEditar?: boolean; usuario?: string; recarregar?: () => void }> = ({ ano, dados, parametros, anterior, podeEditar = false, usuario = '', recarregar }) => {
   const [valores, setValores] = useState<Record<number, number>>({});
   const [lots, setLots] = useState<Record<string, number>>({});
   const [reajuste, setReajuste] = useState('0');
@@ -30,6 +31,8 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
   const [cenarioId, setCenarioId] = useState('');
   const [nome, setNome] = useState('');
   const [comparar, setComparar] = useState('');
+  const [aplicando, setAplicando] = useState(false);
+  const [confirmaAplicar, setConfirmaAplicar] = useState(false);
   const recarregarCenarios = () => listarCenarios(ano).then(setCenarios).catch(e => notify.fail('Erro ao carregar cenários', e));
   useEffect(() => { setCenarioId(''); setComparar(''); setNome(''); recarregarCenarios(); }, [ano]);
   const rubricas = useMemo(() => dados.rubricas.filter(r => r.destino === 'TC' || r.destino === 'OG'), [dados]);
@@ -68,6 +71,22 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     try { await excluirCenario(c.id); setCenarioId(''); setNome(''); notify.success('Cenário excluído.'); await recarregarCenarios(); } catch (e) { notify.fail('Erro', e); }
   };
 
+  const cenario = cenarios.find(c => c.id === cenarioId);
+  const igualAoSalvo = !!cenario && JSON.stringify(Object.entries(valores).sort()) === JSON.stringify(Object.entries(cenario.valores).sort()) && JSON.stringify(Object.entries(lots).sort()) === JSON.stringify(Object.entries(cenario.lotacoes).sort());
+  const status = dados.proposta.status;
+  const efeito = cenario ? {
+    rub: dados.rubricas.filter(r => r.numero in cenario.valores && Math.abs(cenario.valores[r.numero] - r.valorPrevisto) >= 0.005),
+    lot: dados.lotacoes.filter(l => l.omId in cenario.lotacoes && Math.round(cenario.lotacoes[l.omId]) !== l.lotacao),
+  } : { rub: [], lot: [] };
+  const aplicar = async () => {
+    if (!cenario) return;
+    setAplicando(true);
+    try {
+      const r = await aplicarCenario(ano, dados, cenario);
+      notify.success(`Cenário "${cenario.nome}" aplicado na proposta de ${ano}: ${r.rubricas} rubrica(s) e ${r.lotacoes} lotação(ões) alteradas. Revise e aprove a proposta quando decidir.`);
+      limpar(); setCenarioId(''); setNome(''); recarregar?.();
+    } catch (e) { notify.fail('Erro ao aplicar o cenário', e); } finally { setAplicando(false); setConfirmaAplicar(false); }
+  };
   const mudou = Object.keys(valores).length > 0 || Object.keys(lots).length > 0;
   const limpar = () => { setValores({}); setLots({}); setReajuste('0'); };
   const aplicarReajuste = () => {
@@ -146,6 +165,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
           <input className={`${entrada} w-48`} placeholder="Nome do cenário" value={nome} onChange={e => setNome(e.target.value)} aria-label="Nome do cenário" />
           <Button size="sm" onClick={() => gravar(!cenarioId)}><Save size={14} className="mr-1" />{cenarioId ? 'Atualizar cenário' : 'Salvar cenário'}</Button>
           {cenarioId && <Button size="sm" variant="secondary" onClick={() => gravar(true)}>Salvar como novo</Button>}
+          {cenarioId && <Button size="sm" variant="primary" onClick={() => setConfirmaAplicar(true)} disabled={!igualAoSalvo || status !== 'PROPOSTA' || !(efeito.rub.length || efeito.lot.length)} isLoading={aplicando} title={status !== 'PROPOSTA' ? 'A proposta já está aprovada/divulgada: reabra para aplicar' : !igualAoSalvo ? 'Atualize o cenário com as mudanças da tela antes de aplicar' : !(efeito.rub.length || efeito.lot.length) ? 'O cenário não muda nada em relação à proposta' : 'Grava este cenário na proposta'}>Aplicar na proposta</Button>}
           {cenarioId && <Button size="sm" variant="ghost" onClick={apagar}><Trash2 size={14} className="mr-1" />Excluir</Button>}
         </>}
         <label className="text-xs text-slate-600 ml-auto">Comparar com
@@ -215,6 +235,9 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
           </details>
         </div>
       </div>
+      <ConfirmModal isOpen={confirmaAplicar} onClose={() => setConfirmaAplicar(false)} onConfirm={aplicar}
+        title={`Aplicar o cenário "${cenario?.nome || ''}" na proposta de ${ano}`}
+        message={`Vai gravar na proposta de ${ano} o valor de ${efeito.rub.length} rubrica(s)${efeito.lot.length ? ` e a lotação de ${efeito.lot.length} OM` : ''}, substituindo os valores atuais (as rubricas hoje pela soma dos subsídios passam a valor digitado). A proposta continua em elaboração: nada é aprovado nem publicado. Para desfazer, volte os valores à mão ou aplique outro cenário.`} />
     </div>
   );
 };

@@ -171,7 +171,7 @@ export const TaxaCondominial: React.FC = () => {
           {aba === 'descontos' && <AbaDescontos ano={ano} dados={dados} podeEditar={podeEditar} recarregar={carregar} resultado={resultado} />}
           {aba === 'resultado' && <AbaResultado ano={ano} dados={dados} resultado={resultado} anterior={anterior} modo="TC" />}
           {aba === 'responsaveis' && <AbaResponsaveis ano={ano} dados={dados} podeEditar={podeEditar} recarregar={carregar} />}
-          {aba === 'simulacao' && <AbaSimulacao ano={ano} dados={dados} parametros={parametros} anterior={anterior} podeEditar={podeEditar} usuario={user?.name || user?.email || ''} />}
+          {aba === 'simulacao' && <AbaSimulacao ano={ano} dados={dados} parametros={parametros} anterior={anterior} podeEditar={podeEditar} usuario={user?.name || user?.email || ''} recarregar={carregar} />}
           {aba === 'navios' && <AbaClientes ano={ano} dados={dados} podeEditar={podeEditar} recarregar={carregar} medias={medias} modo="NAVIO" />}
           {aba === 'media' && <AbaMedia ano={ano} dados={dados} podeEditar={podeEditar} recarregar={carregar} parametros={parametros} aoMudarJanela={(chave, valor) => setParametros(ps => [...ps.filter(p => p.chave !== chave), { chave, valor, descricao: 'Último ano da janela da média trienal' } as Parametro])} />}
           {aba === 'diarias' && resultadoDA && <AbaResultado ano={ano} dados={dados} resultado={resultadoDA} anterior={anteriorDA} modo="DA" />}

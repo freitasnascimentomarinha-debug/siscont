@@ -485,3 +485,29 @@ export async function excluirCenario(id: string) {
   const { error } = await supabase.from('simulacoes_tc').delete().eq('id', id);
   semTabelaSimulacao(error);
 }
+
+/**
+ * Aplica um cenário de simulação na proposta do ano: grava os valores das rubricas e a lotação das OM que o cenário mudou.
+ * Só vale para proposta em elaboração (PROPOSTA). Rubricas com valor "pela soma dos subsídios" passam a valor digitado.
+ * Retorna o que foi alterado, para o aviso na tela. Não aprova nem publica.
+ */
+export async function aplicarCenario(ano: number, dados: DadosProposta, c: { valores: Record<number, number>; lotacoes: Record<string, number> }) {
+  if (dados.proposta.status !== 'PROPOSTA') throw new Error(`A proposta de ${ano} está ${dados.proposta.status === 'APROVADA' ? 'aprovada' : 'divulgada'}: reabra a proposta para aplicar um cenário.`);
+  let rubricas = 0, soma = 0, lotacoes = 0;
+  for (const r of dados.rubricas) {
+    if (!(r.numero in c.valores)) continue;
+    const novo = Math.max(0, Math.round(Number(c.valores[r.numero]) * 100) / 100);
+    if (Math.abs(novo - r.valorPrevisto) < 0.005) continue;
+    const vigente = Math.max(0, Math.round((novo - r.descontoGeral) * 100) / 100);
+    const { error } = await supabase.from('rubricas').update({ valor_previsto: novo, valor_anual: vigente }).eq('ano', ano).eq('numero', r.numero);
+    checar(error);
+    if (r.valorModo === 'SUBSIDIOS') {
+      const { error: e } = await supabase.from('rubricas').update({ valor_modo: 'DIGITADO' }).eq('ano', ano).eq('numero', r.numero);
+      if (e && !/valor_modo/.test(e.message || '')) checar(e);
+    }
+    rubricas++; soma += novo - r.valorPrevisto;
+  }
+  const mudadas = dados.lotacoes.filter(l => l.omId in c.lotacoes && Math.round(c.lotacoes[l.omId]) !== l.lotacao);
+  if (mudadas.length) { await salvarLotacoes(ano, mudadas.map(l => ({ ...l, lotacao: Math.max(0, Math.round(c.lotacoes[l.omId])) }))); lotacoes = mudadas.length; }
+  return { rubricas, lotacoes, diferenca: Math.round(soma * 100) / 100 };
+}

@@ -2064,6 +2064,18 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       const txtSim = fs.readFileSync(await dsim.path(), 'latin1');
       ok(dsim.suggestedFilename() === 'simulacao_taxa_condominial_2027.pdf' && txtSim.startsWith('%PDF') && txtSim.length > 3000, 'Simulação: exporta o PDF (OM, rubricas alteradas e cenário comparado)');
       ok(await page.getByRole('columnheader', { name: 'Cenário A' }).isVisible(), 'Cenário: coluna de comparação com o cenário escolhido');
+      // aplicar o cenário na proposta (só proposta em elaboração); depois restauro a rubrica para os próximos testes
+      const rub1 = db.rubricas.find(r => r.numero === 1); const copia1 = { ...rub1 };
+      await page.getByRole('button', { name: 'Aplicar na proposta' }).click();
+      ok(await page.getByText(/Vai gravar na proposta de 2027 o valor de 1 rubrica/).isVisible(), 'Aplicar cenário: pede confirmação antes de gravar');
+      ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === Number(copia1.valor_previsto), 'Aplicar cenário: nada é gravado antes de confirmar');
+      await page.getByRole('button', { name: 'Confirmar' }).click();
+      for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== 9000000; i++) await page.waitForTimeout(250);
+      ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) === 9000000 && db.propostas_tc.every(p => p.status === 'PROPOSTA'), 'Aplicar cenário: grava o valor da rubrica na proposta e ela continua em elaboração');
+      Object.assign(db.rubricas.find(r => r.numero === 1), copia1);
+      await page.getByRole('button', { name: 'Recarregar' }).click();
+      await page.getByRole('button', { name: '9. Simulação' }).click();
+      await page.getByLabel('Cenário salvo').selectOption({ label: 'Cenário A' });
       page.once('dialog', d => d.accept());
       await page.getByRole('button', { name: 'Excluir' }).click();
       for (let i = 0; i < 40 && db.simulacoes_tc.length; i++) await page.waitForTimeout(250);
