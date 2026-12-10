@@ -2046,7 +2046,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
       ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao proposto" restaura o resultado');
       // a comparação da tabela por OM é com o valor atual de 2026 (rubricas), não com o proposto de 2027
-      ok(await page.getByRole('columnheader', { name: 'Atual 2026' }).first().isVisible() && await page.getByRole('columnheader', { name: 'Proposto 2027' }).last().isVisible(), 'Simulação: tabela por OM compara com o valor atual de 2026 e mostra o proposto de 2027 como referência');
+      ok(await page.getByRole('columnheader', { name: 'Paga em 2026' }).first().isVisible() && await page.getByRole('columnheader', { name: 'Proposto 2027' }).last().isVisible(), 'Simulação: tabela por OM compara com o que a OM paga em 2026 e mostra o proposto de 2027 como referência');
       // percentual só nas rubricas marcadas, em cima do valor ATUAL de 2026 (não do proposto de 2027)
       const rb1 = db.rubricas.find(r => r.numero === 1); const gaOrig = rb1.gasto_anterior; rb1.gasto_anterior = 1000;
       await page.getByRole('button', { name: 'Recarregar' }).click();
