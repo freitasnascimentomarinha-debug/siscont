@@ -2060,6 +2060,9 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       for (let i = 0; i < 40 && (await totalSim()) !== totalCenario; i++) await page.waitForTimeout(250);
       ok((await totalSim()) === totalCenario, 'Cenário: abrir um cenário salvo recarrega os valores simulados');
       await page.getByLabel('Comparar com o cenário').selectOption({ label: 'Cenário A' });
+      const [dsim] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
+      const txtSim = fs.readFileSync(await dsim.path(), 'latin1');
+      ok(dsim.suggestedFilename() === 'simulacao_taxa_condominial_2027.pdf' && txtSim.startsWith('%PDF') && txtSim.length > 3000, 'Simulação: exporta o PDF (OM, rubricas alteradas e cenário comparado)');
       ok(await page.getByRole('columnheader', { name: 'Cenário A' }).isVisible(), 'Cenário: coluna de comparação com o cenário escolhido');
       page.once('dialog', d => d.accept());
       await page.getByRole('button', { name: 'Excluir' }).click();

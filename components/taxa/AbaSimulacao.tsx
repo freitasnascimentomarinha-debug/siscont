@@ -7,6 +7,8 @@ import { Aviso, brl, entrada } from '../faturamento/comum';
 import { Parametro } from '../../types';
 import { CenarioSimulacao, DadosProposta, excluirCenario, listarCenarios, salvarCenario } from '../../services/taxaCondominialService';
 import { notify } from '../../utils/notify';
+import { baixarRelatorio } from '../../utils/pdfRelatorio';
+import { hojeISO } from '../../utils/datas';
 import { calcularTaxaAno } from '../../utils/taxaConsolidada';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -108,6 +110,27 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     XLSX.writeFile(wb, `simulacao_taxa_condominial_${ano}.xlsx`);
   };
 
+  const exportarPdf = () => {
+    const nomeCen = cenarios.find(c => c.id === cenarioId)?.nome;
+    const alteradas = rubricas.filter(r => r.numero in valores);
+    const lotAlt = lotTerra.filter(l => l.omId in lots);
+    baixarRelatorio({
+      titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'l',
+      linhas: [`Simulação${nomeCen ? ` "${nomeCen}"` : ''} · gerado em ${hojeISO().split('-').reverse().join('/')}. Documento de estudo: não é a proposta aprovada nem a tabela publicada.`,
+        'Valores simulados só para comparação; a proposta, as faturas e os Preços do exercício não foram alterados.'],
+      cartoes: [['Rubricas da taxa (real)', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], ['Taxa mensal das OM (atual)', brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
+      tabelas: [
+        { titulo: 'Taxa mensal de cada OM', head: ['OM', 'Atual', 'Simulada', 'Diferença', '%', `${ano - 1}`, `× ${ano - 1}`, ...(outro ? [outro.nome] : [])],
+          body: linhas.map(l => [l.o.nome, fmt(l.antes), fmt(l.o.mensal), fmt(l.dif), pct(l.difPct), l.ant ? fmt(l.ant) : '-', pct(l.varAnt), ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
+          total: ['Total', fmt(tot(l => l.antes)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif)), '', '', '', ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
+          direita: [1, 2, 3, 4, 5, 6, ...(outro ? [7] : [])], fonte: 8 },
+        { titulo: alteradas.length ? 'Rubricas alteradas na simulação' : 'Rubricas (nenhuma alterada: simulação igual ao valor real)', head: ['Nº', 'Despesa', 'Valor real', 'Simulado', 'Diferença'],
+          body: (alteradas.length ? alteradas : []).map(r => [r.numero, r.descricao, fmt(r.valorPrevisto), fmt(valores[r.numero]), fmt(valores[r.numero] - r.valorPrevisto)]), direita: [2, 3, 4], larguras: [12, 130, 40, 40, 40] },
+        ...(lotAlt.length ? [{ titulo: 'Lotação alterada na simulação', head: ['OM', 'Lotação real', 'Simulada'], body: lotAlt.map(l => [nomeOM.get(l.omId) || l.omId, l.lotacao, lots[l.omId]]), direita: [1, 2] }] : []),
+      ],
+    });
+  };
+
   return (
     <div className="space-y-4">
       <Aviso tom="amber"><b>Simulação — nada é gravado.</b> Mude valores de rubricas ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
@@ -140,6 +163,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <Button size="sm" variant="secondary" onClick={aplicarReajuste}>Aplicar</Button>
         <Button size="sm" variant="ghost" onClick={limpar} disabled={!mudou}><RotateCcw size={14} className="mr-1" />Voltar ao valor real</Button>
         <div className="flex-1" />
+        <Button size="sm" variant="secondary" onClick={exportarPdf}><Download size={14} className="mr-1" />Exportar PDF</Button>
         <Button size="sm" variant="secondary" onClick={exportar}><Download size={14} className="mr-1" />Exportar Excel</Button>
       </div>
 
