@@ -227,28 +227,28 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <Button size="sm" variant="secondary" onClick={exportar}><Download size={14} className="mr-1" />Exportar Excel</Button>
       </div>
 
-      <div className="grid sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (atual {ano - 1})</div><div className="font-bold">{brl(totRubAnt)}</div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (proposto {ano})</div><div className="font-bold">{brl(totRubAtual)}</div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (simulado)</div><div className="font-bold">{brl(totRubSim)} <span className={`text-xs ${cor(totRubSim - totRubAnt)}`}>{totRubSim !== totRubAnt ? `(${totRubSim > totRubAnt ? '+' : ''}${fmt(totRubSim - totRubAnt)} s/ ${ano - 1})` : ''}</span></div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Taxa mensal total das OM (simulada)</div><div className="font-bold">{brl(tot(l => l.o.mensal))} <span className={`text-xs ${cor(tot(l => l.dif ?? 0))}`}>{Math.abs(tot(l => l.dif ?? 0)) >= 0.005 ? `(${tot(l => l.dif ?? 0) > 0 ? '+' : ''}${fmt(tot(l => l.dif ?? 0))} s/ pago em ${ano - 1})` : ''}</span></div></div>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <div className="grid gap-4">
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">1. Rubricas — digite o valor a simular</div>
-          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-2 py-1"><input type="checkbox" checked={sel.size > 0 && sel.size === rubricas.length} onChange={e => marcar(e.target.checked ? 'todas' : 'nenhuma')} aria-label="Marcar todas as rubricas" /></th><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2" title={`Valor ${ano} proposto pelos responsáveis das rubricas (o que está na proposta)`}>Proposto {ano}</th><th className="text-right px-2" title={`Valor atual de ${ano - 1}: consolidado, depois dos descontos`}>Atual {ano - 1}</th><th className="text-right px-2">Simulado</th><th className="text-right px-2" title={`Simulado sobre o valor atual de ${ano - 1}`}>× {ano - 1}</th><th className="text-right px-2" title={`Simulado sobre o proposto ${ano}`}>× proposto</th></tr></thead>
+          <table className="w-full text-[11px] sm:text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-1 sm:px-2 py-1"><input type="checkbox" checked={sel.size > 0 && sel.size === rubricas.length} onChange={e => marcar(e.target.checked ? 'todas' : 'nenhuma')} aria-label="Marcar todas as rubricas" /></th><th className="text-left px-1 sm:px-2 py-1">Nº</th><th className="text-left px-1 sm:px-2">Despesa</th><th className="hidden sm:table-cell text-right px-1 sm:px-2" title={`Valor ${ano} proposto pelos responsáveis das rubricas (o que está na proposta)`}>Proposto {ano}</th><th className="text-right px-1 sm:px-2" title={`Valor atual de ${ano - 1}: consolidado, depois dos descontos`}>Atual {ano - 1}</th><th className="text-right px-1 sm:px-2">Simulado</th><th className="text-right px-1 sm:px-2" title={`Simulado sobre o valor atual de ${ano - 1}`}>× {ano - 1}</th><th className="hidden sm:table-cell text-right px-1 sm:px-2" title={`Simulado sobre o proposto ${ano}`}>× proposto</th></tr></thead>
             <tbody>{rubricas.map(r => {
               const v = valores[r.numero]; const mudada = v !== undefined;
               return (
                 <tr key={r.numero} className={`border-t ${mudada ? 'bg-amber-50' : ''}`}>
-                  <td className="px-2 py-1"><input type="checkbox" checked={sel.has(r.numero)} onChange={() => alternar(r.numero)} aria-label={`Marcar a rubrica ${r.numero}`} /></td>
-                  <td className="px-2 py-1 text-slate-500">{r.numero}</td><td className="px-2">{r.descricao}</td>
-                  <td className="px-2 text-right whitespace-nowrap">{fmt(r.valorPrevisto)}</td>
-                  <td className="px-2 text-right whitespace-nowrap text-slate-600">{r.gastoAnterior ? fmt(r.gastoAnterior) : '—'}</td>
-                  <td className="px-1"><input className={`${entrada} w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
-                  <td className="px-2 text-right whitespace-nowrap">{(r.gastoAnterior ? pct(Math.round((((v ?? r.valorPrevisto) - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '—')}</td>
-                  <td className={`px-2 text-right whitespace-nowrap ${mudada && r.valorPrevisto ? cor(v - r.valorPrevisto) : 'text-slate-300'}`}>{mudada && r.valorPrevisto ? pct(Math.round(((v - r.valorPrevisto) / r.valorPrevisto) * 10000) / 100) : '—'}</td>
+                  <td className="px-1 sm:px-2 py-1"><input type="checkbox" checked={sel.has(r.numero)} onChange={() => alternar(r.numero)} aria-label={`Marcar a rubrica ${r.numero}`} /></td>
+                  <td className="px-1 sm:px-2 py-1 text-slate-500">{r.numero}</td><td className="px-1 sm:px-2">{r.descricao}<div className="sm:hidden text-[10px] text-slate-500">Proposto {ano}: {fmt(r.valorPrevisto)}</div></td>
+                  <td className="hidden sm:table-cell px-1 sm:px-2 text-right whitespace-nowrap">{fmt(r.valorPrevisto)}</td>
+                  <td className="px-1 sm:px-2 text-right whitespace-nowrap text-slate-600">{r.gastoAnterior ? fmt(r.gastoAnterior) : '—'}</td>
+                  <td className="px-1"><input className={`${entrada} w-24 sm:w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
+                  <td className="px-1 sm:px-2 text-right whitespace-nowrap">{(r.gastoAnterior ? pct(Math.round((((v ?? r.valorPrevisto) - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '—')}</td>
+                  <td className={`hidden sm:table-cell px-1 sm:px-2 text-right whitespace-nowrap ${mudada && r.valorPrevisto ? cor(v - r.valorPrevisto) : 'text-slate-300'}`}>{mudada && r.valorPrevisto ? pct(Math.round(((v - r.valorPrevisto) / r.valorPrevisto) * 10000) / 100) : '—'}</td>
                 </tr>
               );
             })}</tbody></table>
@@ -257,22 +257,22 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <div className="space-y-4">
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">2. Como fica a taxa mensal de cada OM</div>
-            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2" title={`Taxa mensal que a OM paga hoje: a publicada nos Preços de ${ano - 1}, depois dos descontos`}>Paga em {ano - 1}</th><th className="text-right px-2" title="Taxa mensal com os valores da simulação (rubricas ajustadas) e o proposto nas demais">Simulada</th><th className="text-right px-2" title={`Simulada menos o que a OM paga em ${ano - 1}`}>Diferença</th><th className="text-right px-2" title={`Simulada sobre o que a OM paga em ${ano - 1}`}>%</th><th className="text-right px-2" title={`Taxa mensal com todos os valores propostos para ${ano} (referência)`}>Proposto {ano}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
+            <table className="w-full text-[11px] sm:text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-1 sm:px-2 py-1">OM</th><th className="text-right px-1 sm:px-2" title={`Taxa mensal que a OM paga hoje: a publicada nos Preços de ${ano - 1}, depois dos descontos`}>Paga em {ano - 1}</th><th className="text-right px-1 sm:px-2" title="Taxa mensal com os valores da simulação (rubricas ajustadas) e o proposto nas demais">Simulada</th><th className="text-right px-1 sm:px-2" title={`Simulada menos o que a OM paga em ${ano - 1}`}>Diferença</th><th className="text-right px-1 sm:px-2" title={`Simulada sobre o que a OM paga em ${ano - 1}`}>%</th><th className="hidden sm:table-cell text-right px-1 sm:px-2" title={`Taxa mensal com todos os valores propostos para ${ano} (referência)`}>Proposto {ano}</th>{outro && <th className="text-right px-1 sm:px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
               <tbody>{linhas.map(l => (
-                <tr key={l.o.omId} className="border-t"><td className="px-2 py-1">{l.o.nome}</td>
-                  <td className="px-2 text-right whitespace-nowrap">{l.antes === null ? '—' : fmt(l.antes)}</td><td className="px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
-                  <td className={`px-2 text-right whitespace-nowrap ${cor(l.dif ?? 0)}`}>{l.dif === null ? '—' : fmt(l.dif)}</td><td className={`px-2 text-right ${cor(l.dif ?? 0)}`}>{pct(l.difPct)}</td>
-                  <td className="px-2 text-right whitespace-nowrap text-slate-500">{fmt(l.prop)}</td></tr>
+                <tr key={l.o.omId} className="border-t"><td className="px-1 sm:px-2 py-1">{l.o.nome}</td>
+                  <td className="px-1 sm:px-2 text-right whitespace-nowrap">{l.antes === null ? '—' : fmt(l.antes)}</td><td className="px-1 sm:px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
+                  <td className={`px-1 sm:px-2 text-right whitespace-nowrap ${cor(l.dif ?? 0)}`}>{l.dif === null ? '—' : fmt(l.dif)}</td><td className={`px-1 sm:px-2 text-right ${cor(l.dif ?? 0)}`}>{pct(l.difPct)}</td>
+                  <td className="hidden sm:table-cell px-1 sm:px-2 text-right whitespace-nowrap text-slate-500">{fmt(l.prop)}</td></tr>
               ))}
-              {!linhas.length && <tr><td colSpan={6} className="px-2 py-3 text-center text-slate-400">Sem OM com lotação neste exercício.</td></tr>}
+              {!linhas.length && <tr><td colSpan={6} className="px-1 sm:px-2 py-3 text-center text-slate-400">Sem OM com lotação neste exercício.</td></tr>}
               </tbody>
-              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(tot(l => l.antes ?? 0))}</td><td className="px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-2 text-right ${cor(tot(l => l.dif ?? 0))}`}>{fmt(tot(l => l.dif ?? 0))}</td><td /><td className="px-2 text-right">{fmt(tot(l => l.prop))}</td>{outro && <td className="px-2 text-right">{fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))}</td>}</tr></tfoot>}
+              {!!linhas.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-1 sm:px-2 py-1">Total</td><td className="px-1 sm:px-2 text-right">{fmt(tot(l => l.antes ?? 0))}</td><td className="px-1 sm:px-2 text-right">{fmt(tot(l => l.o.mensal))}</td><td className={`px-1 sm:px-2 text-right ${cor(tot(l => l.dif ?? 0))}`}>{fmt(tot(l => l.dif ?? 0))}</td><td /><td className="hidden sm:table-cell px-1 sm:px-2 text-right">{fmt(tot(l => l.prop))}</td>{outro && <td className="px-1 sm:px-2 text-right">{fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))}</td>}</tr></tfoot>}
             </table>
           </div>
 
           <details className="border border-slate-200 rounded-lg">
             <summary className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 cursor-pointer">3. Lotação das OM (opcional) — simule mais ou menos militares</summary>
-            <table className="w-full text-xs"><thead className="text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Lotação real</th><th className="text-right px-2">Simulada</th></tr></thead>
+            <table className="w-full text-[11px] sm:text-xs"><thead className="text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Lotação real</th><th className="text-right px-2">Simulada</th></tr></thead>
               <tbody>{lotTerra.map(l => (
                 <tr key={l.omId} className={`border-t ${l.omId in lots ? 'bg-amber-50' : ''}`}><td className="px-2 py-1">{nomeOM.get(l.omId) || l.omId}</td><td className="px-2 text-right">{l.lotacao}</td>
                   <td className="px-1"><input className={`${entrada} w-20 text-xs text-right`} inputMode="numeric" key={`${l.omId}-${lots[l.omId] ?? 'x'}`} defaultValue={lots[l.omId] ?? l.lotacao} onBlur={e => setLot(l.omId, l.lotacao, e.target.value)} aria-label={`Lotação simulada de ${nomeOM.get(l.omId) || l.omId}`} /></td></tr>
@@ -280,7 +280,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
           </details>
         </div>
       </div>
-      <HistoricoSimulacao ano={ano} dados={dados} parametros={parametros} cenarios={cenarios} podeEditar={podeEditar} usuario={usuario} recarregar={recarregar} recarregarCenarios={recarregarCenarios} />
+      <HistoricoSimulacao ano={ano} dados={dados} parametros={parametros} cenarios={cenarios} anterior={anterior} podeEditar={podeEditar} usuario={usuario} recarregar={recarregar} recarregarCenarios={recarregarCenarios} />
 
       <ConfirmModal isOpen={confirmaAplicar} onClose={() => setConfirmaAplicar(false)} onConfirm={aplicar}
         title={`Aplicar o cenário "${cenario?.nome || ''}" na proposta de ${ano}`}

@@ -16,12 +16,14 @@ const pct = (v: number | null) => (v === null ? '—' : `${v > 0 ? '+' : ''}${v.
 const cor = (d: number) => (d > 0.004 ? 'text-red-700' : d < -0.004 ? 'text-emerald-700' : 'text-slate-500');
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const ATUAL = 'ATUAL';
+/** valor atual do ano anterior: o consolidado de cada rubrica (depois dos descontos) e, por OM, a taxa mensal que ela paga (publicada nos Preços) */
+const ANT = 'ANT_ANO_ANTERIOR';
 
 /** Histórico das simulações: o original da proposta, cada cenário (simulado ou aplicado, por quem e quando) e comparativo livre entre dois deles. */
 export const HistoricoSimulacao: React.FC<{
-  ano: number; dados: DadosProposta; parametros: Parametro[]; cenarios: CenarioSimulacao[]; podeEditar: boolean; usuario: string;
+  ano: number; dados: DadosProposta; parametros: Parametro[]; cenarios: CenarioSimulacao[]; anterior: Map<string, number>; podeEditar: boolean; usuario: string;
   recarregar?: () => void; recarregarCenarios: () => Promise<unknown>;
-}> = ({ ano, dados, parametros, cenarios, podeEditar, usuario, recarregar, recarregarCenarios }) => {
+}> = ({ ano, dados, parametros, cenarios, anterior, podeEditar, usuario, recarregar, recarregarCenarios }) => {
   const original = cenarios.find(c => c.tipo === 'ORIGINAL');
   const ordem = useMemo(() => [...cenarios].sort((a, b) => (a.tipo === 'ORIGINAL' ? -1 : b.tipo === 'ORIGINAL' ? 1 : a.criadoEm.localeCompare(b.criadoEm))), [cenarios]);
   const [ladoA, setLadoA] = useState('');
@@ -31,20 +33,29 @@ export const HistoricoSimulacao: React.FC<{
   const [desfazer, setDesfazer] = useState<CenarioSimulacao | null>(null);
   const [guardando, setGuardando] = useState(false);
   // o lado A acompanha o original (quando existe) até a pessoa escolher outro; os lados nunca apontam para um cenário excluído
-  useEffect(() => { setLadoA(a => (ladoAManual && (a === ATUAL || cenarios.some(c => c.id === a)) ? a : original?.id || ATUAL)); setLadoB(b => (b === ATUAL || cenarios.some(c => c.id === b) ? b : ATUAL)); }, [cenarios, original?.id, ladoAManual]);
+  useEffect(() => { setLadoA(a => (ladoAManual && (a === ATUAL || a === ANT || cenarios.some(c => c.id === a)) ? a : original?.id || ATUAL)); setLadoB(b => (b === ATUAL || b === ANT || cenarios.some(c => c.id === b) ? b : ATUAL)); }, [cenarios, original?.id, ladoAManual]);
 
-  const fonte = (id: string) => { const c = cenarios.find(x => x.id === id); return { nome: id === ATUAL || !c ? 'Proposta atual (lançada hoje)' : c.nome, valores: id === ATUAL ? {} : c?.valores || {}, lotacoes: id === ATUAL ? {} : c?.lotacoes || {} }; };
+  const fonte = (id: string) => {
+    if (id === ANT) return { nome: `Valor atual ${ano - 1} (consolidado)`, valores: {} as Record<number, number>, lotacoes: {} as Record<string, number>, ant: true };
+    const c = cenarios.find(x => x.id === id);
+    return { nome: id === ATUAL || !c ? 'Proposta atual (lançada hoje)' : c.nome, valores: id === ATUAL ? {} : c?.valores || {}, lotacoes: id === ATUAL ? {} : c?.lotacoes || {}, ant: false };
+  };
   const A = fonte(ladoA || ATUAL), B = fonte(ladoB || ATUAL);
   const rubricas = useMemo(() => dados.rubricas.filter(r => r.destino === 'TC' || r.destino === 'OG'), [dados]);
-  const valor = (f: typeof A, n: number, base: number) => (n in f.valores ? Number(f.valores[n]) : base);
-  const linhasRub = rubricas.map(r => { const a = valor(A, r.numero, r.valorPrevisto), b = valor(B, r.numero, r.valorPrevisto); return { r, a, b, dif: r2(b - a), pct: a ? Math.round(((b - a) / a) * 10000) / 100 : null }; })
+  const valor = (f: typeof A, r: { numero: number; valorPrevisto: number; gastoAnterior?: number | null }) => (f.ant ? r.gastoAnterior ?? 0 : r.numero in f.valores ? Number(f.valores[r.numero]) : r.valorPrevisto);
+  const linhasRub = rubricas.map(r => { const a = valor(A, r), b = valor(B, r); return { r, a, b, dif: r2(b - a), pct: a ? Math.round(((b - a) / a) * 10000) / 100 : null }; })
     .filter(l => !soDiferem || Math.abs(l.dif) >= 0.005);
-  const totA = r2(rubricas.reduce((s, r) => s + valor(A, r.numero, r.valorPrevisto), 0)), totB = r2(rubricas.reduce((s, r) => s + valor(B, r.numero, r.valorPrevisto), 0));
+  const totA = r2(rubricas.reduce((s, r) => s + valor(A, r), 0)), totB = r2(rubricas.reduce((s, r) => s + valor(B, r), 0));
+  // por OM: valor de cada lado. "Valor atual do ano anterior" = a taxa mensal que a OM paga (publicada); quem não tem (ex.: OM emissora) fica sem valor.
   const resA = useMemo(() => simularTaxa(dados, ano, parametros, A.valores, A.lotacoes).resultado, [dados, ano, parametros, ladoA, cenarios]);
   const resB = useMemo(() => simularTaxa(dados, ano, parametros, B.valores, B.lotacoes).resultado, [dados, ano, parametros, ladoB, cenarios]);
-  const mapA = new Map(resA.oms.map(o => [o.omId, o.mensal]));
-  const linhasOM = resB.oms.map(o => { const a = mapA.get(o.omId) ?? 0; return { nome: o.nome, a, b: o.mensal, dif: r2(o.mensal - a), pct: a ? Math.round(((o.mensal - a) / a) * 10000) / 100 : null }; });
-  const somaA = r2(linhasOM.reduce((s, l) => s + l.a, 0)), somaB = r2(linhasOM.reduce((s, l) => s + l.b, 0));
+  const mapA = new Map(resA.oms.map(o => [o.omId, o.mensal])), mapB = new Map(resB.oms.map(o => [o.omId, o.mensal]));
+  const valOM = (f: typeof A, m: Map<string, number>, id: string): number | null => (f.ant ? anterior.get(id) ?? null : m.get(id) ?? 0);
+  const linhasOM = resB.oms.map(o => {
+    const a = valOM(A, mapA, o.omId), b = valOM(B, mapB, o.omId); const dif = a === null || b === null ? null : r2(b - a);
+    return { nome: o.nome, a, b, dif, pct: a && dif !== null ? Math.round((dif / a) * 10000) / 100 : null };
+  });
+  const somaA = r2(linhasOM.reduce((s, l) => s + (l.a ?? 0), 0)), somaB = r2(linhasOM.reduce((s, l) => s + (l.b ?? 0), 0)), somaDif = r2(linhasOM.reduce((s, l) => s + (l.dif ?? 0), 0));
 
   const guardar = async () => {
     if (original && !window.confirm('Já existe um original guardado. Substituir pela situação atual da proposta?')) return;
@@ -60,13 +71,14 @@ export const HistoricoSimulacao: React.FC<{
     linhas: [`${A.nome} × ${B.nome} · gerado em ${hojeISO().split('-').reverse().join('/')}.`, 'Documento de estudo: compara a taxa mensal das OM e o valor das rubricas entre duas situações da proposta.'],
     cartoes: [['Rubricas (A)', brl(totA)], ['Rubricas (B)', brl(totB)], ['Taxa mensal das OM (A)', brl(somaA)], ['Taxa mensal das OM (B)', brl(somaB)]],
     tabelas: [
-      { titulo: `Taxa mensal de cada OM — A: ${A.nome} · B: ${B.nome}`, head: ['OM', 'A', 'B', 'Diferença', '%'], body: linhasOM.map(l => [l.nome, fmt(l.a), fmt(l.b), fmt(l.dif), pct(l.pct)]), total: ['Total', fmt(somaA), fmt(somaB), fmt(r2(somaB - somaA)), ''], direita: [1, 2, 3, 4], fonte: 8 },
+      { titulo: `Taxa mensal de cada OM — A: ${A.nome} · B: ${B.nome}`, head: ['OM', 'A', 'B', 'Diferença', '%'], body: linhasOM.map(l => [l.nome, l.a === null ? '-' : fmt(l.a), l.b === null ? '-' : fmt(l.b), l.dif === null ? '-' : fmt(l.dif), pct(l.pct)]), total: ['Total', fmt(somaA), fmt(somaB), fmt(somaDif), ''], direita: [1, 2, 3, 4], fonte: 8 },
       { titulo: soDiferem ? 'Rubricas que diferem' : 'Rubricas', head: ['Nº', 'Despesa', 'A', 'B', 'Diferença', '%'], body: linhasRub.map(l => [l.r.numero, l.r.descricao, fmt(l.a), fmt(l.b), fmt(l.dif), pct(l.pct)]), direita: [2, 3, 4, 5], larguras: [12, 120, 36, 36, 36, 24] },
     ],
   });
 
   const opcoes = <>
     <option value={ATUAL}>Proposta atual (lançada hoje)</option>
+    <option value={ANT}>Valor atual {ano - 1} (consolidado)</option>
     {ordem.map(c => <option key={c.id} value={c.id}>{c.tipo === 'ORIGINAL' ? c.nome : `Cenário: ${c.nome}`}{c.aplicadoEm ? ' (aplicado)' : ''}</option>)}
   </>;
 
@@ -105,23 +117,23 @@ export const HistoricoSimulacao: React.FC<{
         <Button size="sm" variant="secondary" onClick={exportarPdf}><Download size={14} className="mr-1" />PDF do comparativo</Button>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <div className="grid gap-4">
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">Rubricas: A × B</div>
-          <table className="w-full text-xs" data-testid="comparativo-rubricas"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2">A</th><th className="text-right px-2">B</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th></tr></thead>
+          <table className="w-full text-[11px] sm:text-xs" data-testid="comparativo-rubricas"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-1 sm:px-2 py-1">Nº</th><th className="text-left px-1 sm:px-2">Despesa</th><th className="text-right px-1 sm:px-2">A</th><th className="text-right px-1 sm:px-2">B</th><th className="text-right px-1 sm:px-2">Diferença</th><th className="text-right px-1 sm:px-2">%</th></tr></thead>
             <tbody>{linhasRub.map(l => (
-              <tr key={l.r.numero} className="border-t"><td className="px-2 py-1 text-slate-500">{l.r.numero}</td><td className="px-2">{l.r.descricao}</td><td className="px-2 text-right whitespace-nowrap">{fmt(l.a)}</td><td className="px-2 text-right whitespace-nowrap">{fmt(l.b)}</td><td className={`px-2 text-right whitespace-nowrap ${cor(l.dif)}`}>{fmt(l.dif)}</td><td className={`px-2 text-right ${cor(l.dif)}`}>{pct(l.pct)}</td></tr>
+              <tr key={l.r.numero} className="border-t"><td className="px-1 sm:px-2 py-1 text-slate-500">{l.r.numero}</td><td className="px-1 sm:px-2">{l.r.descricao}</td><td className="px-1 sm:px-2 text-right whitespace-nowrap">{fmt(l.a)}</td><td className="px-1 sm:px-2 text-right whitespace-nowrap">{fmt(l.b)}</td><td className={`px-1 sm:px-2 text-right whitespace-nowrap ${cor(l.dif)}`}>{fmt(l.dif)}</td><td className={`px-1 sm:px-2 text-right ${cor(l.dif)}`}>{pct(l.pct)}</td></tr>
             ))}
-            {!linhasRub.length && <tr><td colSpan={6} className="px-2 py-3 text-center text-slate-400">Nenhuma rubrica diferente entre os dois lados.</td></tr>}</tbody>
-            <tfoot className="bg-slate-100 font-bold"><tr><td colSpan={2} className="px-2 py-1">Total das rubricas da taxa</td><td className="px-2 text-right">{fmt(totA)}</td><td className="px-2 text-right">{fmt(totB)}</td><td className={`px-2 text-right ${cor(totB - totA)}`}>{fmt(r2(totB - totA))}</td><td /></tr></tfoot></table>
+            {!linhasRub.length && <tr><td colSpan={6} className="px-1 sm:px-2 py-3 text-center text-slate-400">Nenhuma rubrica diferente entre os dois lados.</td></tr>}</tbody>
+            <tfoot className="bg-slate-100 font-bold"><tr><td colSpan={2} className="px-1 sm:px-2 py-1">Total das rubricas da taxa</td><td className="px-1 sm:px-2 text-right">{fmt(totA)}</td><td className="px-1 sm:px-2 text-right">{fmt(totB)}</td><td className={`px-1 sm:px-2 text-right ${cor(totB - totA)}`}>{fmt(r2(totB - totA))}</td><td /></tr></tfoot></table>
         </div>
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">Taxa mensal de cada OM: A × B</div>
-          <table className="w-full text-xs" data-testid="comparativo-om"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">A</th><th className="text-right px-2">B</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th></tr></thead>
+          <table className="w-full text-[11px] sm:text-xs" data-testid="comparativo-om"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-1 sm:px-2 py-1">OM</th><th className="text-right px-1 sm:px-2">A</th><th className="text-right px-1 sm:px-2">B</th><th className="text-right px-1 sm:px-2">Diferença</th><th className="text-right px-1 sm:px-2">%</th></tr></thead>
             <tbody>{linhasOM.map(l => (
-              <tr key={l.nome} className="border-t"><td className="px-2 py-1">{l.nome}</td><td className="px-2 text-right whitespace-nowrap">{fmt(l.a)}</td><td className="px-2 text-right whitespace-nowrap">{fmt(l.b)}</td><td className={`px-2 text-right whitespace-nowrap ${cor(l.dif)}`}>{fmt(l.dif)}</td><td className={`px-2 text-right ${cor(l.dif)}`}>{pct(l.pct)}</td></tr>
+              <tr key={l.nome} className="border-t"><td className="px-1 sm:px-2 py-1">{l.nome}</td><td className="px-1 sm:px-2 text-right whitespace-nowrap">{l.a === null ? '—' : fmt(l.a)}</td><td className="px-1 sm:px-2 text-right whitespace-nowrap">{l.b === null ? '—' : fmt(l.b)}</td><td className={`px-1 sm:px-2 text-right whitespace-nowrap ${cor(l.dif ?? 0)}`}>{l.dif === null ? '—' : fmt(l.dif)}</td><td className={`px-1 sm:px-2 text-right ${cor(l.dif ?? 0)}`}>{pct(l.pct)}</td></tr>
             ))}</tbody>
-            {!!linhasOM.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-2 py-1">Total</td><td className="px-2 text-right">{fmt(somaA)}</td><td className="px-2 text-right">{fmt(somaB)}</td><td className={`px-2 text-right ${cor(somaB - somaA)}`}>{fmt(r2(somaB - somaA))}</td><td /></tr></tfoot>}</table>
+            {!!linhasOM.length && <tfoot className="bg-slate-100 font-bold"><tr><td className="px-1 sm:px-2 py-1">Total</td><td className="px-1 sm:px-2 text-right">{fmt(somaA)}</td><td className="px-1 sm:px-2 text-right">{fmt(somaB)}</td><td className={`px-1 sm:px-2 text-right ${cor(somaDif)}`}>{fmt(somaDif)}</td><td /></tr></tfoot>}</table>
         </div>
       </div>
 

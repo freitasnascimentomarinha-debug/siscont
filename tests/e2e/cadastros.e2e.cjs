@@ -2102,6 +2102,9 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       ok(await page.getByTestId('comparativo-rubricas').getByText('Manutenção de Telhados').first().isVisible().catch(() => false) || /9\.000\.000,00/.test(await page.getByTestId('comparativo-rubricas').innerText()), 'Histórico: comparativo Original × Proposta atual mostra a rubrica alterada');
       const [dcmp] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF do comparativo' }).click()]);
       ok(dcmp.suggestedFilename() === 'comparativo_taxa_condominial_2027.pdf' && fs.readFileSync(await dcmp.path(), 'latin1').startsWith('%PDF'), 'Histórico: exporta o PDF do comparativo');
+      await page.getByLabel('Comparativo, lado A').selectOption({ label: 'Valor atual 2026 (consolidado)' });
+      await page.getByLabel('Comparativo, lado B').selectOption({ label: 'Proposta atual (lançada hoje)' });
+      ok(await page.getByTestId('comparativo-rubricas').getByText('Total das rubricas da taxa').isVisible() && await page.getByTestId('comparativo-om').isVisible(), 'Histórico: o valor atual de 2026 (consolidado) é opção de lado no comparativo');
       await page.getByRole('button', { name: 'Desfazer aplicação' }).click();
       await page.getByRole('button', { name: 'Confirmar' }).click();
       for (let i = 0; i < 40 && Number(db.rubricas.find(r => r.numero === 1).valor_previsto) !== Number(copia1.valor_previsto); i++) await page.waitForTimeout(250);
