@@ -2041,21 +2041,26 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       for (let i = 0; i < 40 && (await totalSim()) === antesTxt; i++) await page.waitForTimeout(250);
       ok((await totalSim()) !== antesTxt, 'Simulação: mudar o valor de uma rubrica muda a taxa mensal simulada das OM');
       ok(JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]) === fotoBanco, 'Simulação: nada é gravado no banco (rubricas, lotação e proposta intactas)');
-      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
+      await page.getByRole('button', { name: 'Voltar ao proposto' }).click();
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
-      ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao valor real" restaura o resultado');
-      // percentual só nas rubricas marcadas
-      await page.getByLabel('Reajuste percentual das rubricas').fill('10');
+      ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao proposto" restaura o resultado');
+      // percentual só nas rubricas marcadas, em cima do valor ATUAL de 2026 (não do proposto de 2027)
+      const rb1 = db.rubricas.find(r => r.numero === 1); const gaOrig = rb1.gasto_anterior; rb1.gasto_anterior = 1000;
+      await page.getByRole('button', { name: 'Recarregar' }).click();
+      await page.getByRole('button', { name: '9. Simulação' }).click();
+      await page.getByLabel('Reajuste percentual das rubricas').fill('5');
       await page.getByRole('button', { name: /Aplicar nas marcadas/ }).click();
       await page.getByText('Marque ao menos uma rubrica').first().waitFor({ timeout: 5000 });
-      ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) > 0, 'Percentual: sem rubrica marcada, avisa e não muda nada');
       const v2antes = await page.getByLabel('Valor simulado da rubrica 2', { exact: true }).inputValue();
       await page.getByLabel('Marcar a rubrica 1', { exact: true }).check();
       await page.getByRole('button', { name: /Aplicar nas marcadas \(1\)/ }).click();
-      const real1 = Number(db.rubricas.find(r => r.numero === 1).valor_previsto);
-      await page.waitForFunction(v => { const e = document.querySelector('[aria-label="Valor simulado da rubrica 1"]'); return e && e.value.replace(/\./g, '').replace(',', '.') === v; }, (Math.round(real1 * 110) / 100).toFixed(2), { timeout: 8000 });
-      ok(await page.getByLabel('Valor simulado da rubrica 2', { exact: true }).inputValue() === v2antes, 'Percentual: aplica só na rubrica marcada (+10% na 1, a 2 fica igual)');
-      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
+      await page.waitForFunction(() => { const e = document.querySelector('[aria-label="Valor simulado da rubrica 1"]'); return e && e.value === '1.050,00'; }, null, { timeout: 8000 });
+      ok(await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).inputValue() === '1.050,00', 'Percentual: 5% incide sobre o valor atual de 2026 (1.000 → 1.050), não sobre o proposto de 2027');
+      ok(await page.getByLabel('Valor simulado da rubrica 2', { exact: true }).inputValue() === v2antes, 'Percentual: aplica só na rubrica marcada (a 2 fica igual)');
+      await page.getByRole('button', { name: 'Voltar ao proposto' }).click();
+      rb1.gasto_anterior = gaOrig;
+      await page.getByRole('button', { name: 'Recarregar' }).click();
+      await page.getByRole('button', { name: '9. Simulação' }).click();
       // cenários: salvar (só o que mudou), reabrir e comparar
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).fill('9.000.000,00');
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).blur();
@@ -2066,7 +2071,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       for (let i = 0; i < 40 && !db.simulacoes_tc.length; i++) await page.waitForTimeout(250);
       ok(db.simulacoes_tc.length === 1 && db.simulacoes_tc[0].nome === 'Cenário A' && Number(db.simulacoes_tc[0].valores['1']) === 9000000, 'Cenário: grava só os valores mudados da simulação');
       ok(JSON.stringify([db.rubricas, db.lotacoes_tc, db.propostas_tc]) === fotoBanco, 'Cenário: salvar não altera rubricas, lotação nem proposta');
-      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
+      await page.getByRole('button', { name: 'Voltar ao proposto' }).click();
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
       await page.getByLabel('Cenário salvo').selectOption({ label: 'Cenário A' });
       for (let i = 0; i < 40 && (await totalSim()) !== totalCenario; i++) await page.waitForTimeout(250);

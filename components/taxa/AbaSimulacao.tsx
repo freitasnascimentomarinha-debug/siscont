@@ -106,17 +106,22 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     else if (acao.startsWith('dest:')) por(r => r.destino === acao.slice(5));
     else if (acao.startsWith('resp:')) por(r => (r.responsavel || '').trim() === acao.slice(5));
   };
+  // o percentual incide sobre o VALOR ATUAL de 2026 (o consolidado, depois dos descontos): é a base de comparação do ano seguinte.
+  // O valor real proposto pelos donos das rubricas (2027) fica como está na proposta e não entra na conta.
   const aplicarReajuste = () => {
     if (!sel.size) { notify.error('Marque ao menos uma rubrica na tabela para aplicar o percentual.'); return; }
     const p = num(reajuste);
+    const semBase = rubricas.filter(r => sel.has(r.numero) && !(r.gastoAnterior && r.gastoAnterior > 0));
     setValores(v => {
       const novo = { ...v };
       rubricas.forEach(r => {
         if (!sel.has(r.numero)) return;
-        if (p === 0 || r.valorPrevisto <= 0) delete novo[r.numero]; else novo[r.numero] = r2(r.valorPrevisto * (1 + p / 100));
+        if (p === 0) delete novo[r.numero];
+        else if (r.gastoAnterior && r.gastoAnterior > 0) novo[r.numero] = r2(r.gastoAnterior * (1 + p / 100));
       });
       return novo;
     });
+    if (p !== 0 && semBase.length) notify.error(`${semBase.length} rubrica(s) marcada(s) sem valor atual de ${ano - 1} (${semBase.map(r => r.numero).join(', ')}): ficaram como estão na proposta.`);
   };
   const setValor = (numero: number, atual: number, texto: string) => setValores(v => {
     const novo = num(texto); const { [numero]: _, ...resto } = v;
@@ -146,8 +151,8 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       ['TOTAL', tot(l => l.antes), tot(l => l.o.mensal), tot(l => l.dif)],
     ]), 'SIMULACAO');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-      ['Nº', 'DESPESA', 'VALOR ATUAL', 'VALOR SIMULADO'],
-      ...rubricas.map(r => [r.numero, r.descricao, r.valorPrevisto, valores[r.numero] ?? r.valorPrevisto]),
+      ['Nº', 'DESPESA', `PROPOSTO ${ano}`, `ATUAL ${ano - 1}`, 'VALOR SIMULADO'],
+      ...rubricas.map(r => [r.numero, r.descricao, r.valorPrevisto, r.gastoAnterior ?? '', valores[r.numero] ?? r.valorPrevisto]),
     ]), 'RUBRICAS');
     XLSX.writeFile(wb, `simulacao_taxa_condominial_${ano}.xlsx`);
   };
@@ -160,14 +165,14 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'l',
       linhas: [`Simulação${nomeCen ? ` "${nomeCen}"` : ''} · gerado em ${hojeISO().split('-').reverse().join('/')}. Documento de estudo: não é a proposta aprovada nem a tabela publicada.`,
         'Valores simulados só para comparação; a proposta, as faturas e os Preços do exercício não foram alterados.'],
-      cartoes: [['Rubricas da taxa (real)', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], ['Taxa mensal das OM (atual)', brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
+      cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], ['Taxa mensal das OM (atual)', brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
       tabelas: [
         { titulo: 'Taxa mensal de cada OM', head: ['OM', 'Atual', 'Simulada', 'Diferença', '%', `${ano - 1}`, `× ${ano - 1}`, ...(outro ? [outro.nome] : [])],
           body: linhas.map(l => [l.o.nome, fmt(l.antes), fmt(l.o.mensal), fmt(l.dif), pct(l.difPct), l.ant ? fmt(l.ant) : '-', pct(l.varAnt), ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
           total: ['Total', fmt(tot(l => l.antes)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif)), '', '', '', ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
           direita: [1, 2, 3, 4, 5, 6, ...(outro ? [7] : [])], fonte: 8 },
-        { titulo: alteradas.length ? 'Rubricas alteradas na simulação' : 'Rubricas (nenhuma alterada: simulação igual ao valor real)', head: ['Nº', 'Despesa', 'Valor real', 'Simulado', 'Diferença'],
-          body: (alteradas.length ? alteradas : []).map(r => [r.numero, r.descricao, fmt(r.valorPrevisto), fmt(valores[r.numero]), fmt(valores[r.numero] - r.valorPrevisto)]), direita: [2, 3, 4], larguras: [12, 130, 40, 40, 40] },
+        { titulo: alteradas.length ? 'Rubricas alteradas na simulação' : 'Rubricas (nenhuma alterada: simulação igual ao proposto)', head: ['Nº', 'Despesa', `Proposto ${ano}`, `Atual ${ano - 1}`, 'Simulado', `× ${ano - 1}`, 'Diferença'],
+          body: (alteradas.length ? alteradas : []).map(r => [r.numero, r.descricao, fmt(r.valorPrevisto), r.gastoAnterior ? fmt(r.gastoAnterior) : '-', fmt(valores[r.numero]), r.gastoAnterior ? pct(Math.round(((valores[r.numero] - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '-', fmt(valores[r.numero] - r.valorPrevisto)]), direita: [2, 3, 4, 5, 6], larguras: [12, 105, 34, 34, 34, 22, 34] },
         ...(lotAlt.length ? [{ titulo: 'Lotação alterada na simulação', head: ['OM', 'Lotação real', 'Simulada'], body: lotAlt.map(l => [nomeOM.get(l.omId) || l.omId, l.lotacao, lots[l.omId]]), direita: [1, 2] }] : []),
       ],
     });
@@ -175,7 +180,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
 
   return (
     <div className="space-y-4">
-      <Aviso tom="amber"><b>Simulação — nada é gravado.</b> Mude valores de rubricas ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
+      <Aviso tom="amber"><b>Simulação — nada é gravado.</b> O valor proposto pelos responsáveis das rubricas em {ano} fica na coluna "Proposto"; o percentual de reajuste incide sobre o "Atual {ano - 1}" (consolidado, depois dos descontos). Mude valores ou a lotação das OM para ver como a taxa fica. A proposta de {ano} (valores, status, aprovação, publicação e faturas) não é alterada; ao sair da tela ou recarregar, a simulação some.</Aviso>
 
       <div className="flex flex-wrap items-end gap-2 p-3 rounded-lg border border-slate-200 bg-white" data-testid="cenarios">
         <label className="text-xs text-slate-600">Cenário
@@ -209,18 +214,18 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
             <option value="inverter">Inverter a marcação</option><option value="nenhuma">Desmarcar todas</option>
           </select>
         </label>
-        <label className="text-xs text-slate-600">Reajuste nas rubricas marcadas (%)
+        <label className="text-xs text-slate-600">Reajuste sobre o valor atual de {ano - 1} (%)
           <input className={`${entrada} w-24 ml-2 text-right`} inputMode="decimal" value={reajuste} onChange={e => setReajuste(e.target.value)} aria-label="Reajuste percentual das rubricas" />
         </label>
         <Button size="sm" variant="secondary" onClick={aplicarReajuste}>Aplicar nas marcadas ({sel.size})</Button>
-        <Button size="sm" variant="ghost" onClick={limpar} disabled={!mudou}><RotateCcw size={14} className="mr-1" />Voltar ao valor real</Button>
+        <Button size="sm" variant="ghost" onClick={limpar} disabled={!mudou}><RotateCcw size={14} className="mr-1" />Voltar ao proposto</Button>
         <div className="flex-1" />
         <Button size="sm" variant="secondary" onClick={exportarPdf}><Download size={14} className="mr-1" />Exportar PDF</Button>
         <Button size="sm" variant="secondary" onClick={exportar}><Download size={14} className="mr-1" />Exportar Excel</Button>
       </div>
 
       <div className="grid sm:grid-cols-3 gap-3">
-        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (valor real)</div><div className="font-bold">{brl(totRubAtual)}</div></div>
+        <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (proposto {ano})</div><div className="font-bold">{brl(totRubAtual)}</div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Rubricas da taxa (simulado)</div><div className="font-bold">{brl(totRubSim)} <span className={`text-xs ${cor(totRubSim - totRubAtual)}`}>{totRubSim !== totRubAtual ? `(${totRubSim > totRubAtual ? '+' : ''}${fmt(totRubSim - totRubAtual)})` : ''}</span></div></div>
         <div className="p-3 rounded-lg border border-slate-200 bg-slate-50"><div className="text-xs text-slate-500">Taxa mensal total das OM (simulada)</div><div className="font-bold">{brl(tot(l => l.o.mensal))} <span className={`text-xs ${cor(tot(l => l.dif))}`}>{mudou ? `(${tot(l => l.dif) > 0 ? '+' : ''}${fmt(tot(l => l.dif))})` : ''}</span></div></div>
       </div>
@@ -228,7 +233,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">1. Rubricas — digite o valor a simular</div>
-          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-2 py-1"><input type="checkbox" checked={sel.size > 0 && sel.size === rubricas.length} onChange={e => marcar(e.target.checked ? 'todas' : 'nenhuma')} aria-label="Marcar todas as rubricas" /></th><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2">Valor real</th><th className="text-right px-2">Simulado</th><th className="text-right px-2">%</th></tr></thead>
+          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-2 py-1"><input type="checkbox" checked={sel.size > 0 && sel.size === rubricas.length} onChange={e => marcar(e.target.checked ? 'todas' : 'nenhuma')} aria-label="Marcar todas as rubricas" /></th><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2" title={`Valor ${ano} proposto pelos responsáveis das rubricas (o que está na proposta)`}>Proposto {ano}</th><th className="text-right px-2" title={`Valor atual de ${ano - 1}: consolidado, depois dos descontos`}>Atual {ano - 1}</th><th className="text-right px-2">Simulado</th><th className="text-right px-2" title={`Simulado sobre o valor atual de ${ano - 1}`}>× {ano - 1}</th><th className="text-right px-2" title={`Simulado sobre o proposto ${ano}`}>× proposto</th></tr></thead>
             <tbody>{rubricas.map(r => {
               const v = valores[r.numero]; const mudada = v !== undefined;
               return (
@@ -236,7 +241,9 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
                   <td className="px-2 py-1"><input type="checkbox" checked={sel.has(r.numero)} onChange={() => alternar(r.numero)} aria-label={`Marcar a rubrica ${r.numero}`} /></td>
                   <td className="px-2 py-1 text-slate-500">{r.numero}</td><td className="px-2">{r.descricao}</td>
                   <td className="px-2 text-right whitespace-nowrap">{fmt(r.valorPrevisto)}</td>
+                  <td className="px-2 text-right whitespace-nowrap text-slate-600">{r.gastoAnterior ? fmt(r.gastoAnterior) : '—'}</td>
                   <td className="px-1"><input className={`${entrada} w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
+                  <td className="px-2 text-right whitespace-nowrap">{(r.gastoAnterior ? pct(Math.round((((v ?? r.valorPrevisto) - r.gastoAnterior) / r.gastoAnterior) * 10000) / 100) : '—')}</td>
                   <td className={`px-2 text-right whitespace-nowrap ${mudada && r.valorPrevisto ? cor(v - r.valorPrevisto) : 'text-slate-300'}`}>{mudada && r.valorPrevisto ? pct(Math.round(((v - r.valorPrevisto) / r.valorPrevisto) * 10000) / 100) : '—'}</td>
                 </tr>
               );
