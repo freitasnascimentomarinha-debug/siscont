@@ -29,6 +29,15 @@ const BRASAO = 'MARINHA DO BRASIL · BASE NAVAL DA ILHA DAS COBRAS · DIVISÃO D
  * Monta o PDF. Se a assinatura não couber na última página e fosse sozinha numa página nova, refaz o relatório mais
  * compacto (espaços e fonte um pouco menores) para ela ficar junto do conteúdo.
  */
+/** estimativa: a tabela cabe numa página inteira? (se não couber, não adianta empurrá-la: deixaria a página anterior vazia) */
+function cabeNumaPagina(doc: jsPDF, t: TabelaPdf, compacto: boolean): boolean {
+  const fonte = t.compacta ? 6.8 : t.fonte ? (compacto ? t.fonte - 0.5 : t.fonte) : compacto ? 7.5 : 8;
+  const pad = t.compacta ? 0.75 : compacto ? 1.05 : 1.6;
+  const linha = fonte * 0.3528 * 1.15 + 2 * pad;
+  const linhas = t.body.length + 2 + (t.total ? 1 : 0);
+  return linhas * linha <= doc.internal.pageSize.getHeight() - 35;
+}
+
 export function pdfRelatorio(r: RelatorioPdf): jsPDF {
   const d = montar(r, false);
   return (d as any).__assinaturaSozinha ? montar(r, true) : d;
@@ -57,7 +66,7 @@ function montar(r: RelatorioPdf, compacto: boolean): jsPDF {
     const destaque = new Set(t.destaque || []);
     tabelaPdf(doc, {
       startY: y + 1, head: [[{ content: t.titulo, colSpan: t.head.length, styles: { fillColor: TEMA.faixa, halign: 'left' } }], t.head], body: t.body,
-      foot: t.total ? [t.total] : undefined, tableWidth: util, ...(t.inteira ? { pageBreak: 'avoid', rowPageBreak: 'avoid' } : {}), styles: { fontSize: t.compacta ? 6.8 : t.fonte ? (compacto ? t.fonte - 0.5 : t.fonte) : compacto ? 7.5 : 8, cellPadding: t.compacta ? 0.75 : compacto ? 1.05 : 1.6 }, headStyles: { fillColor: TEMA.cab },
+      foot: t.total ? [t.total] : undefined, tableWidth: util, ...(t.inteira ? { rowPageBreak: 'avoid', ...(cabeNumaPagina(doc, t, compacto) ? { pageBreak: 'avoid' } : {}) } : {}), styles: { fontSize: t.compacta ? 6.8 : t.fonte ? (compacto ? t.fonte - 0.5 : t.fonte) : compacto ? 7.5 : 8, cellPadding: t.compacta ? 0.75 : compacto ? 1.05 : 1.6 }, headStyles: { fillColor: TEMA.cab },
       columnStyles: Object.fromEntries(t.head.map((_, i) => [i, { ...(dir.has(i) ? { halign: 'right' } : {}), ...(t.larguras?.[i] ? { cellWidth: t.larguras[i] * escala(t.larguras) } : {}) }])),
       didParseCell: (d: any) => {
         if (d.section === 'head' && d.row.index === 1 && dir.has(d.column.index)) d.cell.styles.halign = 'right';
