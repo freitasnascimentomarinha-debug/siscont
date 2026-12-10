@@ -146,7 +146,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       [`SIMULAÇÃO DA TAXA CONDOMINIAL ${ano} (não aprovada, não publicada)`],
-      ['OM', 'MENSAL ATUAL', 'MENSAL SIMULADA', 'DIFERENÇA', 'DIFERENÇA %', `MENSAL ${ano - 1}`, `VARIAÇÃO % SOBRE ${ano - 1}`],
+      ['OM', `MENSAL PROPOSTO ${ano}`, 'MENSAL SIMULADA', 'DIFERENÇA S/ PROPOSTO', '% S/ PROPOSTO', `MENSAL PUBLICADO ${ano - 1}`, `SIMULADA × ${ano - 1} (%)`],
       ...linhas.map(l => [l.o.nome, l.antes, l.o.mensal, l.dif, l.difPct ?? '', l.ant ?? '', l.varAnt ?? '']),
       ['TOTAL', tot(l => l.antes), tot(l => l.o.mensal), tot(l => l.dif)],
     ]), 'SIMULACAO');
@@ -165,9 +165,9 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       titulo: `Simulação da taxa condominial ${ano}`, arquivo: `simulacao_taxa_condominial_${ano}.pdf`, orientacao: 'l',
       linhas: [`Simulação${nomeCen ? ` "${nomeCen}"` : ''} · gerado em ${hojeISO().split('-').reverse().join('/')}. Documento de estudo: não é a proposta aprovada nem a tabela publicada.`,
         'Valores simulados só para comparação; a proposta, as faturas e os Preços do exercício não foram alterados.'],
-      cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], ['Taxa mensal das OM (atual)', brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
+      cartoes: [['Rubricas da taxa (proposto ' + ano + ')', brl(totRubAtual)], ['Rubricas da taxa (simulado)', brl(totRubSim)], [`Taxa mensal das OM (proposto ${ano})`, brl(tot(l => l.antes))], ['Taxa mensal das OM (simulada)', brl(tot(l => l.o.mensal))]],
       tabelas: [
-        { titulo: 'Taxa mensal de cada OM', head: ['OM', 'Atual', 'Simulada', 'Diferença', '%', `${ano - 1}`, `× ${ano - 1}`, ...(outro ? [outro.nome] : [])],
+        { titulo: 'Taxa mensal de cada OM', head: ['OM', `Proposto ${ano}`, 'Simulada', 'Dif. s/ proposto', '% s/ proposto', `Publicado ${ano - 1}`, `× ${ano - 1}`, ...(outro ? [outro.nome] : [])],
           body: linhas.map(l => [l.o.nome, fmt(l.antes), fmt(l.o.mensal), fmt(l.dif), pct(l.difPct), l.ant ? fmt(l.ant) : '-', pct(l.varAnt), ...(outro ? [fmt(outroPorOM.get(l.o.omId) ?? 0)] : [])]),
           total: ['Total', fmt(tot(l => l.antes)), fmt(tot(l => l.o.mensal)), fmt(tot(l => l.dif)), '', '', '', ...(outro ? [fmt(r2([...outroPorOM.values()].reduce((a, b) => a + b, 0)))] : [])],
           direita: [1, 2, 3, 4, 5, 6, ...(outro ? [7] : [])], fonte: 8 },
@@ -253,7 +253,7 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
         <div className="space-y-4">
           <div className="overflow-x-auto border border-slate-200 rounded-lg">
             <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">2. Como fica a taxa mensal de cada OM</div>
-            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2">Atual</th><th className="text-right px-2">Simulada</th><th className="text-right px-2">Diferença</th><th className="text-right px-2">%</th><th className="text-right px-2" title={`Taxa mensal de ${ano - 1}`}>{ano - 1}</th><th className="text-right px-2" title={`Simulada × ${ano - 1}`}>× {ano - 1}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
+            <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">OM</th><th className="text-right px-2" title={`Taxa mensal calculada com os valores propostos para ${ano} (o que está na proposta)`}>Proposto {ano}</th><th className="text-right px-2" title="Taxa mensal com os valores da simulação">Simulada</th><th className="text-right px-2" title={`Simulada menos a taxa com o proposto ${ano}`}>Dif. s/ proposto</th><th className="text-right px-2" title={`Simulada sobre a taxa com o proposto ${ano}`}>% s/ proposto</th><th className="text-right px-2" title={`Taxa mensal publicada nos Preços de ${ano - 1}, depois dos descontos`}>Publicado {ano - 1}</th><th className="text-right px-2" title={`Simulada sobre a taxa publicada em ${ano - 1}`}>× {ano - 1}</th>{outro && <th className="text-right px-2" title="Taxa mensal no cenário escolhido para comparar">{outro.nome}</th>}</tr></thead>
               <tbody>{linhas.map(l => (
                 <tr key={l.o.omId} className="border-t"><td className="px-2 py-1">{l.o.nome}</td>
                   <td className="px-2 text-right whitespace-nowrap">{fmt(l.antes)}</td><td className="px-2 text-right whitespace-nowrap font-semibold">{fmt(l.o.mensal)}</td>
