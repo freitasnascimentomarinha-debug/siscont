@@ -88,12 +88,33 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
     } catch (e) { notify.fail('Erro ao aplicar o cenário', e); } finally { setAplicando(false); setConfirmaAplicar(false); }
   };
   const mudou = Object.keys(valores).length > 0 || Object.keys(lots).length > 0;
-  const limpar = () => { setValores({}); setLots({}); setReajuste('0'); };
+  const limpar = () => { setValores({}); setLots({}); setReajuste('0'); setSel(new Set()); };
+  // rubricas marcadas: o percentual vale só para elas (cada aplicação substitui o reajuste anterior da rubrica, não soma)
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  useEffect(() => { setSel(new Set()); }, [ano]);
+  const responsaveis = useMemo(() => [...new Set(rubricas.map(r => (r.responsavel || '').trim()).filter(Boolean))].sort(), [rubricas]);
+  const alternar = (n: number) => setSel(x => { const y = new Set(x); if (y.has(n)) y.delete(n); else y.add(n); return y; });
+  const marcar = (acao: string) => {
+    if (!acao) return;
+    const por = (f: (r: typeof rubricas[number]) => boolean) => setSel(new Set(rubricas.filter(f).map(r => r.numero)));
+    if (acao === 'todas') por(() => true);
+    else if (acao === 'nenhuma') setSel(new Set());
+    else if (acao === 'valor') por(r => r.valorPrevisto > 0);
+    else if (acao === 'inverter') por(r => !sel.has(r.numero));
+    else if (acao.startsWith('dest:')) por(r => r.destino === acao.slice(5));
+    else if (acao.startsWith('resp:')) por(r => (r.responsavel || '').trim() === acao.slice(5));
+  };
   const aplicarReajuste = () => {
+    if (!sel.size) { notify.error('Marque ao menos uma rubrica na tabela para aplicar o percentual.'); return; }
     const p = num(reajuste);
-    const v: Record<number, number> = {};
-    rubricas.forEach(r => { if (r.valorPrevisto > 0) v[r.numero] = r2(r.valorPrevisto * (1 + p / 100)); });
-    setValores(p === 0 ? {} : v);
+    setValores(v => {
+      const novo = { ...v };
+      rubricas.forEach(r => {
+        if (!sel.has(r.numero)) return;
+        if (p === 0 || r.valorPrevisto <= 0) delete novo[r.numero]; else novo[r.numero] = r2(r.valorPrevisto * (1 + p / 100));
+      });
+      return novo;
+    });
   };
   const setValor = (numero: number, atual: number, texto: string) => setValores(v => {
     const novo = num(texto); const { [numero]: _, ...resto } = v;
@@ -177,10 +198,19 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs text-slate-600">Reajuste em todas as rubricas (%)
+        <label className="text-xs text-slate-600">Marcar rubricas
+          <select className={`${entrada} ml-2`} value="" onChange={e => marcar(e.target.value)} aria-label="Marcar rubricas">
+            <option value="">escolha…</option>
+            <option value="todas">Todas</option><option value="valor">Só as com valor maior que zero</option>
+            <option value="dest:TC">Só rubricas (TC)</option><option value="dest:OG">Só outros gastos (OG)</option>
+            {responsaveis.map(x => <option key={x} value={`resp:${x}`}>Responsável: {x}</option>)}
+            <option value="inverter">Inverter a marcação</option><option value="nenhuma">Desmarcar todas</option>
+          </select>
+        </label>
+        <label className="text-xs text-slate-600">Reajuste nas rubricas marcadas (%)
           <input className={`${entrada} w-24 ml-2 text-right`} inputMode="decimal" value={reajuste} onChange={e => setReajuste(e.target.value)} aria-label="Reajuste percentual das rubricas" />
         </label>
-        <Button size="sm" variant="secondary" onClick={aplicarReajuste}>Aplicar</Button>
+        <Button size="sm" variant="secondary" onClick={aplicarReajuste}>Aplicar nas marcadas ({sel.size})</Button>
         <Button size="sm" variant="ghost" onClick={limpar} disabled={!mudou}><RotateCcw size={14} className="mr-1" />Voltar ao valor real</Button>
         <div className="flex-1" />
         <Button size="sm" variant="secondary" onClick={exportarPdf}><Download size={14} className="mr-1" />Exportar PDF</Button>
@@ -196,14 +226,16 @@ export const AbaSimulacao: React.FC<{ ano: number; dados: DadosProposta; paramet
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <div className="overflow-x-auto border border-slate-200 rounded-lg">
           <div className="px-3 py-2 text-xs font-bold text-slate-600 bg-slate-50 border-b">1. Rubricas — digite o valor a simular</div>
-          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2">Valor real</th><th className="text-right px-2">Simulado</th></tr></thead>
+          <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-2 py-1"><input type="checkbox" checked={sel.size > 0 && sel.size === rubricas.length} onChange={e => marcar(e.target.checked ? 'todas' : 'nenhuma')} aria-label="Marcar todas as rubricas" /></th><th className="text-left px-2 py-1">Nº</th><th className="text-left px-2">Despesa</th><th className="text-right px-2">Valor real</th><th className="text-right px-2">Simulado</th><th className="text-right px-2">%</th></tr></thead>
             <tbody>{rubricas.map(r => {
               const v = valores[r.numero]; const mudada = v !== undefined;
               return (
                 <tr key={r.numero} className={`border-t ${mudada ? 'bg-amber-50' : ''}`}>
+                  <td className="px-2 py-1"><input type="checkbox" checked={sel.has(r.numero)} onChange={() => alternar(r.numero)} aria-label={`Marcar a rubrica ${r.numero}`} /></td>
                   <td className="px-2 py-1 text-slate-500">{r.numero}</td><td className="px-2">{r.descricao}</td>
                   <td className="px-2 text-right whitespace-nowrap">{fmt(r.valorPrevisto)}</td>
-                  <td className="px-1"><input className={`${entrada} w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}-${reajuste}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
+                  <td className="px-1"><input className={`${entrada} w-28 text-xs text-right`} inputMode="decimal" key={`${r.numero}-${mudada ? v : 'x'}`} defaultValue={fmt(v ?? r.valorPrevisto)} onBlur={e => setValor(r.numero, r.valorPrevisto, e.target.value)} aria-label={`Valor simulado da rubrica ${r.numero}`} /></td>
+                  <td className={`px-2 text-right whitespace-nowrap ${mudada && r.valorPrevisto ? cor(v - r.valorPrevisto) : 'text-slate-300'}`}>{mudada && r.valorPrevisto ? pct(Math.round(((v - r.valorPrevisto) / r.valorPrevisto) * 10000) / 100) : '—'}</td>
                 </tr>
               );
             })}</tbody></table>

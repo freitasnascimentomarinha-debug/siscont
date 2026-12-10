@@ -2044,6 +2044,18 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
       await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
       for (let i = 0; i < 40 && (await totalSim()) !== antesTxt; i++) await page.waitForTimeout(250);
       ok((await totalSim()) === antesTxt, 'Simulação: "Voltar ao valor real" restaura o resultado');
+      // percentual só nas rubricas marcadas
+      await page.getByLabel('Reajuste percentual das rubricas').fill('10');
+      await page.getByRole('button', { name: /Aplicar nas marcadas/ }).click();
+      await page.getByText('Marque ao menos uma rubrica').first().waitFor({ timeout: 5000 });
+      ok(Number(db.rubricas.find(r => r.numero === 1).valor_previsto) > 0, 'Percentual: sem rubrica marcada, avisa e não muda nada');
+      const v2antes = await page.getByLabel('Valor simulado da rubrica 2', { exact: true }).inputValue();
+      await page.getByLabel('Marcar a rubrica 1', { exact: true }).check();
+      await page.getByRole('button', { name: /Aplicar nas marcadas \(1\)/ }).click();
+      const real1 = Number(db.rubricas.find(r => r.numero === 1).valor_previsto);
+      await page.waitForFunction(v => { const e = document.querySelector('[aria-label="Valor simulado da rubrica 1"]'); return e && e.value.replace(/\./g, '').replace(',', '.') === v; }, (Math.round(real1 * 110) / 100).toFixed(2), { timeout: 8000 });
+      ok(await page.getByLabel('Valor simulado da rubrica 2', { exact: true }).inputValue() === v2antes, 'Percentual: aplica só na rubrica marcada (+10% na 1, a 2 fica igual)');
+      await page.getByRole('button', { name: 'Voltar ao valor real' }).click();
       // cenários: salvar (só o que mudou), reabrir e comparar
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).fill('9.000.000,00');
       await page.getByLabel('Valor simulado da rubrica 1', { exact: true }).blur();
