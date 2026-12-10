@@ -71,8 +71,8 @@ export const HistoricoSimulacao: React.FC<{
     linhas: [`${A.nome} × ${B.nome} · gerado em ${hojeISO().split('-').reverse().join('/')}.`, 'Documento de estudo: compara a taxa mensal das OM e o valor das rubricas entre duas situações da proposta.'],
     cartoes: [['Rubricas (A)', brl(totA)], ['Rubricas (B)', brl(totB)], ['Taxa mensal das OM (A)', brl(somaA)], ['Taxa mensal das OM (B)', brl(somaB)]],
     tabelas: [
-      { titulo: `Taxa mensal de cada OM — A: ${A.nome} · B: ${B.nome}`, head: ['OM', 'A', 'B', 'Diferença', '%'], body: linhasOM.map(l => [l.nome, l.a === null ? '-' : fmt(l.a), l.b === null ? '-' : fmt(l.b), l.dif === null ? '-' : fmt(l.dif), pct(l.pct)]), total: ['Total', fmt(somaA), fmt(somaB), fmt(somaDif), ''], direita: [1, 2, 3, 4], fonte: 8 },
-      { titulo: soDiferem ? 'Rubricas que diferem' : 'Rubricas', head: ['Nº', 'Despesa', 'A', 'B', 'Diferença', '%'], body: linhasRub.map(l => [l.r.numero, l.r.descricao, fmt(l.a), fmt(l.b), fmt(l.dif), pct(l.pct)]), direita: [2, 3, 4, 5], larguras: [12, 120, 36, 36, 36, 24] },
+      { titulo: `Taxa mensal de cada OM — A: ${A.nome} · B: ${B.nome}`, head: ['OM', 'A', 'B', 'Diferença', '%'], body: linhasOM.map(l => [l.nome, l.a === null ? '-' : fmt(l.a), l.b === null ? '-' : fmt(l.b), l.dif === null ? '-' : fmt(l.dif), pct(l.pct)]), total: ['Total', fmt(somaA), fmt(somaB), fmt(somaDif), ''], direita: [1, 2, 3, 4], fonte: 8, inteira: true },
+      { titulo: soDiferem ? 'Rubricas que diferem' : 'Rubricas', head: ['Nº', 'Despesa', 'A', 'B', 'Diferença', '%'], body: linhasRub.map(l => [l.r.numero, l.r.descricao, fmt(l.a), fmt(l.b), fmt(l.dif), pct(l.pct)]), direita: [2, 3, 4, 5], larguras: [12, 120, 36, 36, 36, 24], compacta: true, inteira: true },
     ],
   });
 

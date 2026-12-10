@@ -13,6 +13,10 @@ export interface TabelaPdf {
   larguras?: number[];
   /** tamanho da fonte da tabela (padrão 8); tabelas largas com valores altos usam menos */
   fonte?: number;
+  /** não quebrar a tabela entre páginas: se não couber no resto da página, vai inteira para a próxima (se couber numa página) */
+  inteira?: boolean;
+  /** linhas bem juntas (letra 6,8 e pouco espaço): cabem ~38 linhas numa página deitada */
+  compacta?: boolean;
 }
 export interface RelatorioPdf {
   titulo: string; linhas: string[]; cartoes?: [string, string][]; tabelas: TabelaPdf[]; rodape?: string;
@@ -53,7 +57,7 @@ function montar(r: RelatorioPdf, compacto: boolean): jsPDF {
     const destaque = new Set(t.destaque || []);
     tabelaPdf(doc, {
       startY: y + 1, head: [[{ content: t.titulo, colSpan: t.head.length, styles: { fillColor: TEMA.faixa, halign: 'left' } }], t.head], body: t.body,
-      foot: t.total ? [t.total] : undefined, tableWidth: util, styles: { fontSize: t.fonte ? (compacto ? t.fonte - 0.5 : t.fonte) : compacto ? 7.5 : 8, cellPadding: compacto ? 1.05 : 1.6 }, headStyles: { fillColor: TEMA.cab },
+      foot: t.total ? [t.total] : undefined, tableWidth: util, ...(t.inteira ? { pageBreak: 'avoid', rowPageBreak: 'avoid' } : {}), styles: { fontSize: t.compacta ? 6.8 : t.fonte ? (compacto ? t.fonte - 0.5 : t.fonte) : compacto ? 7.5 : 8, cellPadding: t.compacta ? 0.75 : compacto ? 1.05 : 1.6 }, headStyles: { fillColor: TEMA.cab },
       columnStyles: Object.fromEntries(t.head.map((_, i) => [i, { ...(dir.has(i) ? { halign: 'right' } : {}), ...(t.larguras?.[i] ? { cellWidth: t.larguras[i] * escala(t.larguras) } : {}) }])),
       didParseCell: (d: any) => {
         if (d.section === 'head' && d.row.index === 1 && dir.has(d.column.index)) d.cell.styles.halign = 'right';
