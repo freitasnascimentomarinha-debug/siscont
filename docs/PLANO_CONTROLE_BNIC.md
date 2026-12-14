@@ -42,11 +42,26 @@ Consequência: **adiantamento é dinheiro já gasto** (entra no caixa e paga des
 
 Respostas já dadas: outros PI = por ALTCRED por enquanto (origens ainda sendo descobertas); origem do PI/ND do empenho = ainda a definir; recurso B = despesa de funcionamento; visão por mês e por exercício; sobra de recurso é usada para pagar despesas.
 
+## 2-C. Decisão do usuário: o 901.16 fica separado dos outros PI
+
+O caixa é dividido em **contas separadas por fonte**, sem misturar saldos:
+
+| Conta | O que entra | O que sai | Observação |
+|---|---|---|---|
+| **901.16** (recursos das OM) | ALTCRED/GRU de taxa, serviços e adiantamentos das OM | Despesas pagas com esse recurso (as rubricas e categorias de hoje) | É a conta que o sistema já controla (Fluxo de caixa, Gastos da BNIC). Continua como está. |
+| **Cada outro PI** (funcionamento etc.) | ALTCRED vinda de outros PI | Despesas de funcionamento da BNIC | Uma conta por PI, cada uma com o seu saldo. |
+
+Regras que decorrem disso:
+- Saldo de uma conta **nunca cobre** a outra automaticamente. Se uma despesa que é da conta 901.16 sair de outro PI (ou o contrário), isso aparece como **transferência entre fontes**, não some no total.
+- **O que sai do bolso da BNIC** = tudo que a BNIC pagou **com os outros PI** (ou com a conta 901.16 acima do que as OM mandaram) para cobrir despesa que era das OM: cota da BNIC, inadimplência, consumo da base e estouro de rubrica, mais o funcionamento sem recurso recebido.
+- Os relatórios têm sempre dois blocos: **901.16** e **Outros PI** (por PI), e um quadro-resumo que mostra a ligação entre eles.
+- A separação vale nas entradas (ALTCRED) e nas saídas (empenho precisa dizer em qual conta saiu: o PI/ND). Sem a fonte informada, o empenho fica em "sem fonte" até ser classificado, e o sistema assume 901.16 só se você mandar.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
 
-**Fase 1 — Cadastro de fontes (PI / PTRES / FR / ND).** Tabela `fontes_recurso` (PI, PTRES, FR, ND, descrição, tipo: TERCEIROS / FUNCIONAMENTO / PRÓPRIO, ativo). Script `054`, idempotente.
+**Fase 1 — Cadastro de fontes (PI / PTRES / FR / ND).** Tabela `fontes_recurso` (PI, PTRES, FR, ND, descrição, tipo: **901.16** / FUNCIONAMENTO / PRÓPRIO, ativo). O 901.16 é uma fonte própria e fixa; as demais são cadastradas. Script `054`, idempotente.
 
 **Fase 2 — Entradas com fonte.** Toda entrada (ALTCRED/GRU/outros) passa a ter a fonte: lida automaticamente das células de crédito quando houver; escolhida no lançamento manual. Importar do PDF do SIPLAD também o que hoje é ignorado, quando for recurso de funcionamento recebido, com opção de "não é da BNIC".
 
