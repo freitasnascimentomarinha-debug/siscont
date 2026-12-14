@@ -72,6 +72,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentPage, onPageCha
     ] },
     { titulo: 'Contabilidade de custos', itens: [
       { id: 'gastos', label: 'Gastos da BNIC', icon: Coins, dica: 'Previsto, empenhado, consumo da base e fornecedores, por grupo de gasto' },
+      { id: 'bolso', label: 'Quanto sai do bolso', icon: Coins, dica: 'Caixa do 901.16, o que é devido às OM, o que falta receber e o custo que fica com a BNIC' },
       { id: 'fontes', label: 'Outras fontes de recurso', icon: Layers, dica: 'Funcionamento e outros PI, uma conta por PI (entrou, repassado, empenhado), separados do 901.16' },
       { id: 'cashflow', label: 'Fluxo de caixa', icon: ArrowLeftRight, dica: 'Saídas (NE), saldo mensal, condomínio por rubrica e disponível' },
       { id: 'taxa', label: 'Taxa condominial e diárias', icon: Landmark, dica: 'Rotina anual: proposta da taxa, média trienal e diárias de atracação' },

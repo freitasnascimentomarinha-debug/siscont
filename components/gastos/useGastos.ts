@@ -63,5 +63,5 @@ export function useGastosBNIC(ano: number, periodo: { de: string; ate: string },
   // o que não deu para dividir por rubrica (OM sem parcela no rateio) vai só para o total
   const inadimplenciaTC = inadimplencia.semRateio;
   const salvarParametro = async (chave: string, valor: Record<string, unknown>, descricao: string) => { await cadastroService.saveParametro({ chave, valor: JSON.stringify(valor), descricao } as any); };
-  return { taxa, gastos, utilidades, inadimplenciaTC, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida: opcoes.tcRecebida || 0, saidasNoAno: saidas.length, salvarParametro, carregando, erro };
+  return { base, taxa, gastos, utilidades, inadimplenciaTC, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida: opcoes.tcRecebida || 0, saidasNoAno: saidas.length, salvarParametro, carregando, erro };
 }

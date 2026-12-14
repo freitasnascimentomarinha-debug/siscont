@@ -226,3 +226,11 @@ As NE 1538, 1545 e 1555 (água) aparecem com os PI `B4D0FC402DD`, `G424FCA01B4` 
 **Fase 1 entregue (14/12/2026):** scripts 054 e 055 aplicados; tela *Outras fontes de recurso* (importa o PDF do SIPLAD e o Excel de NE do Tesouro Gerencial, uma conta por PI, nome editável); etiqueta pelas células em *Créditos recebidos*; ALTCRED de outra conta deixa de entrar no 901.16 pelo importador.
 
 **Conferência com os arquivos reais** (parser do sistema): `B.441.01` (rancho) entrou R$ 9.270.889,88 e foi empenhado R$ 9.270.889,79, saldo R$ 0,09; `Y.167.MT` fecha em R$ 0,00; `B.4D0.FC` entrou R$ 6.275.000,00 × empenhado R$ 6.290.000,00. Contas com empenho e **sem entrada por ALTCRED** (docagem `P.3DR`, `P.3X4`, `M.120`, `P.4CC`, `G.471.FC`...) chegam por outro caminho (provável NC/descentralização): a descobrir.
+
+### Andamento — Fase 2 (sai do bolso) entregue
+Tela **Quanto sai do bolso** (menu Contabilidade de custos), com exercício e período mensal e PDF:
+- **Custo que fica com a BNIC** (cada item com caixa de seleção; o total soma só os marcados): cota da BNIC no rateio, inadimplência das OM, consumo da base, estouro de rubricas e funcionamento sem recurso recebido (por conta FC: gasto − entrou, nunca negativo).
+- **Caixa do 901.16**: entrou (ALTCRED processadas, sem GRU nem pendência) − NE − repasses = resultado; menos o devido às OM = caixa livre.
+- **Devido às OM**: adiantamentos com saldo + créditos de acerto. **A receber**: faturas em aberto e a parte vencida.
+- Regra em `utils/bolso.ts` (testes em `tests/bolso.test.ts`); cenário e2e "Quanto sai do bolso".
+- Os itens podem se sobrepor (ex.: estouro e cota); por isso a seleção é do usuário.

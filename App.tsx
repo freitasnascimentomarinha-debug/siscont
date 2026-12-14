@@ -37,6 +37,7 @@ const PainelEncarregado = telaLazy(() => import('./pages/PainelEncarregado'), m 
 const GastosBNIC = telaLazy(() => import('./pages/GastosBNIC'), m => m.GastosBNIC);
 const Movimentacao = telaLazy(() => import('./pages/Movimentacao'), m => m.Movimentacao);
 const TaxaCondominial = telaLazy(() => import('./pages/TaxaCondominial'), m => m.TaxaCondominial);
+const Bolso = telaLazy(() => import('./pages/Bolso'), m => m.Bolso);
 const FontesRecurso = telaLazy(() => import('./pages/FontesRecurso'), m => m.FontesRecurso);
 const ExtraMarinha = telaLazy(() => import('./pages/ExtraMarinha'), m => m.ExtraMarinha);
 const Dashboard = telaLazy(() => import('./pages/Dashboard'), m => m.Dashboard);
@@ -47,9 +48,9 @@ const Admin = telaLazy(() => import('./pages/Admin'), m => m.Admin);
 const Cadastros = telaLazy(() => import('./pages/Cadastros'), m => m.Cadastros);
 const ResetPassword = telaLazy(() => import('./pages/ResetPassword'), m => m.ResetPassword);
 
-export type PageID = 'dashboard' | 'painel' | 'gastos' | 'movimentacao' | 'invoices' | 'faturamento' | 'received' | 'cashflow' | 'cobranca' | 'conciliacao' | 'contestacoes' | 'pontos' | 'taxa' | 'auditoria' | 'cadastros' | 'admin' | 'extramb' | 'fontes';
+export type PageID = 'dashboard' | 'painel' | 'gastos' | 'movimentacao' | 'invoices' | 'faturamento' | 'received' | 'cashflow' | 'cobranca' | 'conciliacao' | 'contestacoes' | 'pontos' | 'taxa' | 'auditoria' | 'cadastros' | 'admin' | 'extramb' | 'fontes' | 'bolso';
 
-const PAGINAS: PageID[] = ['dashboard', 'painel', 'gastos', 'movimentacao', 'invoices', 'faturamento', 'received', 'cashflow', 'cobranca', 'conciliacao', 'contestacoes', 'pontos', 'taxa', 'auditoria', 'cadastros', 'admin', 'extramb', 'fontes'];
+const PAGINAS: PageID[] = ['dashboard', 'painel', 'gastos', 'movimentacao', 'invoices', 'faturamento', 'received', 'cashflow', 'cobranca', 'conciliacao', 'contestacoes', 'pontos', 'taxa', 'auditoria', 'cadastros', 'admin', 'extramb', 'fontes', 'bolso'];
 /** A página aberta fica no endereço (#/cobranca): atualizar o navegador (F5) ou voltar/avançar mantém a página. */
 const paginaDoEndereco = (): PageID => {
   try { const p = window.location.hash.replace(/^#\/?/, '').split('/')[0] as PageID; return PAGINAS.includes(p) ? p : 'dashboard'; } catch { return 'dashboard'; }
@@ -91,6 +92,7 @@ const AuthenticatedApp = () => {
       case 'extramb': return <ExtraMarinha />;
       case 'painel': return <PainelEncarregado key="painel" />;
       case 'gastos': return <GastosBNIC key="gastos" />;
+      case 'bolso': return <Bolso key="bolso" />;
       case 'fontes': return <FontesRecurso key="fontes" />;
       case 'movimentacao': return <Movimentacao key="movimentacao" />;
       case 'taxa': return <TaxaCondominial />;
