@@ -130,7 +130,11 @@ export function movimentosDasNE(abas: unknown[][][]) {
   const vistas = new Set<string>();
   const movs: MovFonte[] = [];
   const resumo = { lidas: 0, r90116: 0, valor901: 0 };
-  for (const linhas of abas) for (const r of linhas) {
+  for (const linhas of abas) {
+   // as células de data vêm mescladas no relatório: só a primeira linha do grupo traz a data, as seguintes ficam em branco
+   let dataAtual: unknown = '';
+   for (const r of linhas) {
+    if (String(r[0] ?? '').trim()) dataAtual = r[0];
     const ne = String(r[3] ?? '').trim();
     if (!/^\d{6}\d{5}\d{4}NE\d{6}$/.test(ne) || vistas.has(ne)) continue;
     vistas.add(ne); resumo.lidas++;
@@ -141,9 +145,10 @@ export function movimentosDasNE(abas: unknown[][][]) {
     const pc = piComPontos(pi);
     movs.push({
       numero: ne, natureza: 'EMPENHO', fonteChave: chaveFonte(pc), familia: familiaDoPi(pi), pi: pc, ptres: null, fr: null, nd: null, valor,
-      data: dataBR(r[0]), ugContraparte: null, situacao: null, tipoAlteracao: null, observacao: String(r[8] ?? '').trim().slice(0, 300) || null,
+      data: dataBR(String(r[0] ?? '').trim() ? r[0] : dataAtual), ugContraparte: null, situacao: null, tipoAlteracao: null, observacao: String(r[8] ?? '').trim().slice(0, 300) || null,
       favorecido: String(r[7] ?? '').trim() || null, descricaoPi: String(r[5] ?? '').trim() || null,
     });
+   }
   }
   return { movs, resumo };
 }

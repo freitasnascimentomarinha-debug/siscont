@@ -538,7 +538,7 @@ Execute `supabase/migrations/036_atribuicoes_usuario.sql` no SQL Editor **antes*
 
 
 ## Outras fontes de recurso (scripts 054 e 055)
-Menu *Contabilidade de custos › Outras fontes de recurso*. Execute `supabase/migrations/054_fontes_recurso.sql` e `055_movimentos_fonte_empenho.sql`.
+Aba *Outras fontes de recurso* da página *Contabilidade de custos › Gastos da BNIC*. Execute `supabase/migrations/054_fontes_recurso.sql` e `055_movimentos_fonte_empenho.sql`.
 - **Conta = PI.** O 901.16 (`R.901.16...`) continua em *Créditos recebidos* e no *Fluxo de caixa*. Os PI com `FC` são **funcionamento**; qualquer outro PI é "outros", uma conta por PI (três primeiras partes: `B.4D0.FC`, `B.441.01`...), com nome dado pelo usuário.
 - **Só é da BNIC o que tem UGR e UGE 40015.** Célula de crédito = entrada; célula de débito com crédito em outra UG = repasse; os dois = remanejamento interno (fora). A GRU não entra.
 - **Importar PDF do SIPLAD (ALTCRED):** entradas e repasses das contas que não são 901.16 (só *Processada*). Em *Créditos recebidos* essas ALTCRED agora ficam de fora da importação (aparecem na nota "não são da conta da BNIC") e a lista mostra a etiqueta de cada ALTCRED pelas células.

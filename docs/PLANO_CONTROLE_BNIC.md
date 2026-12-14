@@ -237,3 +237,14 @@ Tela **Custo suportado pela BNIC** (menu Contabilidade de custos), com exercíci
 
 ### Andamento — Rancho e Sobras lícitas (script 056)
 Tipos de conta fora do 901.16: **Funcionamento** (PI com FC), **Rancho** (B.441.01, "alimentação de militares em rancho"), **Sobras lícitas** (Z.4C3.SL*, "sobras lícitas do município") e **Outros PI**. A classificação é automática pelo PI e pode ser trocada por conta na tela Outras fontes de recurso (B.441.MR* e demais ficam em Outros PI até o usuário decidir). Aba Custo suportado mostra entrou × gasto × saldo por tipo; rancho e sobras ainda não compõem o custo suportado.
+
+### Ajuste de menu
+"Custo suportado pela BNIC" e "Outras fontes de recurso" são abas da página Gastos da BNIC (não há mais itens próprios no menu).
+
+### Andamento — importação dos arquivos reais (14/12/2026)
+Gravados no banco a partir dos 2 PDFs do SIPLAD e da planilha 00121 do Tesouro Gerencial (tudo menos o que paga fatura, isto é, as entradas do 901.16 ficaram de fora):
+- 42 contas em `fontes_recurso` (nome = descrição do PI no Tesouro Gerencial);
+- 138 entradas (R$ 26.610.023,27) e 39 repasses (R$ 1.230.949,86) de outros PI, pelas ALTCRED processadas;
+- 985 empenhos (R$ 57.785.399,87) das NE fora do 901.16 (a NE 740015000012026NE001204, R$ 1.582,50, veio com o PI "'-8" e ficou de fora);
+- 29 repasses do 901.16 como Saída em Créditos recebidos (R$ 7.972.479,21) e 2 documentos já existentes (R.2026.AC.03410 e .03411, R$ 1.182,01) reclassificados de Outros para Saída; total de saídas do 901.16: 30 documentos, R$ 7.975.876,13.
+Correção no leitor da planilha: a data da NE vem em células mescladas (só a 1ª linha do grupo traz a data); agora vale a data acima.

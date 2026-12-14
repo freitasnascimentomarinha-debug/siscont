@@ -144,7 +144,7 @@ export const Bolso: React.FC = () => {
           </tbody></table>
         </Secao>
         <Secao titulo="Funcionamento por conta (PI com FC)" subtitulo="Entrou por ALTCRED × gasto (NE e repasses) no período." id="func-bolso">
-          {!r.funcionamento.length ? <Vazio>Nenhuma conta de funcionamento com movimento no período. Importe em Outras fontes de recurso.</Vazio> : (
+          {!r.funcionamento.length ? <Vazio>Nenhuma conta de funcionamento com movimento no período. Importe em Gastos da BNIC › Outras fontes de recurso.</Vazio> : (
             <table className="w-full text-sm">
               <thead><tr className="text-xs text-slate-500 text-left"><th>Conta</th><th className="text-right">Entrou</th><th className="text-right">Gasto</th><th className="text-right">Sem recurso</th></tr></thead>
               <tbody>{r.funcionamento.map(f => (

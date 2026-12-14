@@ -3090,7 +3090,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  â
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cab, linha('740015000012026NE001538', 'B4D0FC402DD', 'ODS DGMM', 150000, '01/12/2026'), linha('740015000012026NE001600', 'B44101002DD', 'ALIMENTACAO DE MILITARES EM RANCHO', 5000, '03/12/2026')]), 'OUTRA, 2026');
     const xls = path.join(os.tmpdir(), `siscont-e2e-ne-${Date.now()}.xlsx`);
     XLSX.writeFile(wb, xls);
-    await page.getByRole('button', { name: 'Outras fontes de recurso' }).first().click();
+    await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
+    await page.getByRole('tab', { name: 'Outras fontes de recurso' }).click();
     await page.getByRole('heading', { name: 'Outras fontes de recurso' }).waitFor();
     await page.locator('input[type=file][accept=".xlsx,.xls"]').setInputFiles(xls);
     await page.getByTestId('previa-fontes').waitFor({ timeout: 15000 });

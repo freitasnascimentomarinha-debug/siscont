@@ -127,7 +127,7 @@ export const FontesRecurso: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Outras fontes de recurso</h1>
+        <h2 className="text-xl font-bold text-slate-800">Outras fontes de recurso</h2>
         <p className="text-slate-500 text-sm max-w-3xl">Funcionamento e outros PI, uma conta por PI, separadas do 901.16 (que continua em Créditos recebidos e no Fluxo de caixa). É da BNIC só o que tem UGR e UGE 40015: crédito = entrada, débito = repasse. A GRU não entra. Empenho (NE) e repasse são lançamentos diferentes e não se somam à mesma despesa.</p>
       </div>
 

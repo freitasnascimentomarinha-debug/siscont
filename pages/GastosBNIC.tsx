@@ -356,11 +356,12 @@ const GastosPainel: React.FC = () => {
 
 
 const Bolso = lazy(() => import('./Bolso').then(m => ({ default: m.Bolso })));
-type AbaGastos = 'gastos' | 'custo';
-/** Gastos da BNIC com duas abas: o detalhe por rubrica e fornecedor, e o resumo do que a BNIC suporta (caixa, devido às OM, a receber). */
+const FontesRecurso = lazy(() => import('./FontesRecurso').then(m => ({ default: m.FontesRecurso })));
+type AbaGastos = 'gastos' | 'custo' | 'fontes';
+/** Gastos da BNIC com duas abas: o detalhe por rubrica e fornecedor, o resumo do que a BNIC suporta (caixa, devido às OM, a receber) e as outras fontes de recurso (funcionamento, rancho, sobras lícitas e outros PI). */
 export const GastosBNIC: React.FC = () => {
   const [aba, setAba] = useState<AbaGastos>('gastos');
-  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custo suportado pela BNIC']];
+  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custo suportado pela BNIC'], ['fontes', 'Outras fontes de recurso']];
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex gap-1 border-b border-slate-200">
@@ -369,7 +370,7 @@ export const GastosBNIC: React.FC = () => {
             className={`px-4 py-2 text-sm font-semibold -mb-px border-b-2 ${aba === id ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{rotulo}</button>
         ))}
       </div>
-      {aba === 'gastos' ? <GastosPainel /> : <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}><Bolso /></Suspense>}
+      {aba === 'gastos' ? <GastosPainel /> : <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}>{aba === 'custo' ? <Bolso /> : <FontesRecurso />}</Suspense>}
     </div>
   );
 };

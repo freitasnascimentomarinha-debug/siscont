@@ -24,7 +24,6 @@ import {
   DatabaseBackup,
   Briefcase,
   Coins,
-  Layers,
   GraduationCap,
 } from 'lucide-react';
 import { ultimoBackup } from '../services/auditoriaService';
@@ -71,8 +70,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentPage, onPageCha
       { id: 'extramb', label: 'Extra-Marinha', icon: Briefcase, dica: 'Clientes de fora da Marinha: faturas, GRU, extrato por cliente e e-mail de envio' },
     ] },
     { titulo: 'Contabilidade de custos', itens: [
-      { id: 'gastos', label: 'Gastos da BNIC', icon: Coins, dica: 'Previsto, empenhado, consumo da base e fornecedores; na aba Custo suportado, o que fica com a BNIC' },
-      { id: 'fontes', label: 'Outras fontes de recurso', icon: Layers, dica: 'Funcionamento e outros PI, uma conta por PI (entrou, repassado, empenhado), separados do 901.16' },
+      { id: 'gastos', label: 'Gastos da BNIC', icon: Coins, dica: 'Previsto, empenhado, consumo da base e fornecedores; e, nas outras abas, o custo suportado e as outras fontes de recurso (funcionamento, rancho, sobras lícitas)' },
       { id: 'cashflow', label: 'Fluxo de caixa', icon: ArrowLeftRight, dica: 'Saídas (NE), saldo mensal, condomínio por rubrica e disponível' },
       { id: 'taxa', label: 'Taxa condominial e diárias', icon: Landmark, dica: 'Rotina anual: proposta da taxa, média trienal e diárias de atracação' },
     ] },

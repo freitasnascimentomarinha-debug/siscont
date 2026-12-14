@@ -124,3 +124,11 @@ describe('rancho e sobras lícitas', () => {
     expect(_fam('R90116001B4')).toBe('R90116');
   });
 });
+
+describe('NE com data mesclada', () => {
+  it('a data da primeira linha vale para as linhas seguintes em branco', () => {
+    const l = (d: string, ne: string, v: number) => [d, '', '', ne, 'B44101002DD', 'RANCHO', '1', 'FORN', 'desc', v, '', v];
+    const r = movimentosDasNE([[l('14/01/2026', '740015000012026NE000002', 10), l('', '740015000012026NE000003', 20), l('', '740015000012026NE000004', 30), l('15/01/2026', '740015000012026NE000005', 40)]]);
+    expect(r.movs.map(m => m.data)).toEqual(['2026-01-14', '2026-01-14', '2026-01-14', '2026-01-15']);
+  });
+});
