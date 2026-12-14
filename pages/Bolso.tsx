@@ -11,7 +11,7 @@ import { baixarRelatorio } from '../utils/pdfRelatorio';
 import { hojeISO } from '../utils/datas';
 import { notify } from '../utils/notify';
 
-/** "Custo suportado pela BNIC": o fluxo (recebeu × gastou) por origem do recurso e o custo suportado pela base. */
+/** "Custos": o fluxo (recebeu × gastou) por origem do recurso e o custo suportado pela base. */
 export const Bolso: React.FC = () => {
   const hoje = hojeISO();
   const anoAtual = Number(hoje.slice(0, 4));
@@ -62,7 +62,7 @@ export const Bolso: React.FC = () => {
   const pdf = () => {
     try {
       baixarRelatorio({
-        titulo: 'Custo suportado pela BNIC', arquivo: `bolso_bnic_${periodo.de}_${periodo.ate}.pdf`, orientacao: 'p',
+        titulo: 'Custos da BNIC', arquivo: `bolso_bnic_${periodo.de}_${periodo.ate}.pdf`, orientacao: 'p',
         linhas: [`Período: ${rotuloPeriodo}`, `Exercício da taxa: ${ano}`],
         cartoes: [['Gastou (empenhado)', brl(r.quadro.gastou)], ['Recebido', brl(r.quadro.entrou)], ['Faltou', brl(r.quadro.faltou)], ['Sobrou', brl(r.quadro.sobrou)]],
         tabelas: [
@@ -80,7 +80,7 @@ export const Bolso: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">Custo suportado pela BNIC</h2>
+          <h2 className="text-xl font-bold text-slate-800">Custos da BNIC</h2>
           <p className="text-slate-500 text-sm max-w-3xl">Como a BNIC paga as contas: o que foi empenhado e com qual recurso. O controle de quem pagou cada fatura e dos adiantamentos de cada OM fica em Créditos recebidos.</p>
         </div>
         <div className="flex items-end gap-2 flex-wrap text-sm">

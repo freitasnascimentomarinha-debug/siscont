@@ -3131,18 +3131,18 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/1 ALTCRED já lançada/.test(await alerta.innerText()) && (await alerta.innerText()).includes('B4D0.2026.AC.00824'), 'alerta lista a ALTCRED que já está em Créditos recebidos');
     const linha = page.getByRole('row').filter({ hasText: 'B.4D0.FC' }).first();
     ok(/500,00/.test(await linha.innerText()) && !/2\.500,00/.test(await linha.innerText()), 'a conta soma só a ENTRADA que não está duplicada (500, não 2.500)');
-    await page.getByRole('tab', { name: 'Custo suportado pela BNIC' }).click();
+    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
     await page.getByTestId('alerta-duplicadas-bolso').waitFor();
-    ok(true, 'a aba Custo suportado também avisa da duplicidade');
+    ok(true, 'a aba Custos também avisa da duplicidade');
   });
 
-  await cenario('Custo suportado pela BNIC: funcionamento sem recurso entra no total e o item pode ser desmarcado', [], async (page, db) => {
+  await cenario('Custos da BNIC: funcionamento sem recurso entra no total e o item pode ser desmarcado', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true });
     const mov = (n, nat, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: 'B.4D0.FC', pi: 'B4D0FC402DD', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
     db.movimentos_fonte.push(mov('2026NC000001', 'ENTRADA', 1000), mov('740015000012026NE000001', 'EMPENHO', 1500));
     await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
-    await page.getByRole('tab', { name: 'Custo suportado pela BNIC' }).click();
-    await page.getByRole('heading', { name: 'Custo suportado pela BNIC' }).waitFor();
+    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
+    await page.getByRole('heading', { name: 'Custos da BNIC', exact: true }).waitFor();
     for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-bolso').innerText()); i++) await page.waitForTimeout(250);
     ok(/500,00/.test(await page.getByTestId('total-bolso').innerText()), 'total = funcionamento sem recurso (1.500 gastos − 1.000 recebidos)');
     ok(/1\.500,00/.test(await page.getByTestId('total-gastou').innerText()) && /500,00/.test(await page.getByTestId('total-saldo').innerText()), 'fluxo: recebeu 1.000, gastou 1.500, saldo −500');

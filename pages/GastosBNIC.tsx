@@ -361,7 +361,7 @@ type AbaGastos = 'gastos' | 'custo' | 'fontes';
 /** Gastos da BNIC com duas abas: o detalhe por rubrica e fornecedor, o resumo do que a BNIC suporta (caixa, devido às OM, a receber) e as outras fontes de recurso (funcionamento, rancho, sobras lícitas e outros PI). */
 export const GastosBNIC: React.FC = () => {
   const [aba, setAba] = useState<AbaGastos>('gastos');
-  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custo suportado pela BNIC'], ['fontes', 'Outras fontes de recurso']];
+  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custos'], ['fontes', 'Outras fontes de recurso']];
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex gap-1 border-b border-slate-200">

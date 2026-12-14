@@ -228,7 +228,7 @@ As NE 1538, 1545 e 1555 (água) aparecem com os PI `B4D0FC402DD`, `G424FCA01B4` 
 **Conferência com os arquivos reais** (parser do sistema): `B.441.01` (rancho) entrou R$ 9.270.889,88 e foi empenhado R$ 9.270.889,79, saldo R$ 0,09; `Y.167.MT` fecha em R$ 0,00; `B.4D0.FC` entrou R$ 6.275.000,00 × empenhado R$ 6.290.000,00. Contas com empenho e **sem entrada por ALTCRED** (docagem `P.3DR`, `P.3X4`, `M.120`, `P.4CC`, `G.471.FC`...) chegam por outro caminho (provável NC/descentralização): a descobrir.
 
 ### Andamento — Fase 2 (custo suportado pela BNIC) entregue
-Tela **Custo suportado pela BNIC** (menu Contabilidade de custos), com exercício e período mensal e PDF:
+Tela **Custos** (antes "Custo suportado pela BNIC") (menu Contabilidade de custos), com exercício e período mensal e PDF:
 - **Composição do custo suportado** (cada item com caixa de seleção; o total soma só os marcados): cota da BNIC no rateio, inadimplência das OM, consumo da base, estouro de rubricas e funcionamento sem recurso recebido (por conta FC: gasto − entrou, nunca negativo).
 - **Caixa do 901.16**: entrou (ALTCRED processadas, sem GRU nem pendência) − NE − repasses = resultado; menos o devido às OM = caixa livre.
 - **Devido às OM**: adiantamentos com saldo + créditos de acerto. **A receber**: faturas em aberto e a parte vencida.
@@ -239,7 +239,7 @@ Tela **Custo suportado pela BNIC** (menu Contabilidade de custos), com exercíci
 Tipos de conta fora do 901.16: **Funcionamento** (PI com FC), **Rancho** (B.441.01, "alimentação de militares em rancho"), **Sobras lícitas** (Z.4C3.SL*, "sobras lícitas do município") e **Outros PI**. A classificação é automática pelo PI e pode ser trocada por conta na tela Outras fontes de recurso (B.441.MR* e demais ficam em Outros PI até o usuário decidir). Aba Custo suportado mostra entrou × gasto × saldo por tipo; rancho e sobras ainda não compõem o custo suportado.
 
 ### Ajuste de menu
-"Custo suportado pela BNIC" e "Outras fontes de recurso" são abas da página Gastos da BNIC (não há mais itens próprios no menu).
+"Custos" e "Outras fontes de recurso" são abas da página Gastos da BNIC (não há mais itens próprios no menu).
 
 ### Andamento — importação dos arquivos reais (14/12/2026)
 Gravados no banco a partir dos 2 PDFs do SIPLAD e da planilha 00121 do Tesouro Gerencial (tudo menos o que paga fatura, isto é, as entradas do 901.16 ficaram de fora):
@@ -259,4 +259,4 @@ A aba mostra primeiro o fluxo por origem (901.16 e cada tipo de conta): recebeu 
 
 - **Duplicidade de ALTCRED:** o mesmo número lançado em Créditos recebidos e em Outras fontes de recurso (caso real: B4D0.2026.AC.00824 e .01043, R$ 3,6 mi, pagamento de faturas do AMRJ) não é mais somado duas vezes. O movimento fica gravado e visível, com alerta, e fora das somas (`separarDuplicadas`); a prévia da importação avisa antes de gravar.
 - **Dinheiro de passagem:** ALTCRED OUTROS que entra no 901.16 e sai na mesma quantia (SAIDA) é retirada das duas pontas (`caixa901`).
-- **Aba Custo suportado:** virou o quadro "Como a BNIC paga as contas": por conta, entrou − repassado − empenhado (NE). Repasse a outra UG não é gasto. "Faltou" soma as contas negativas; conta com empenho e sem entrada registrada fica à parte. Cota, inadimplência, consumo e estouro viraram "Referências de controle" (cálculos sobre as rubricas, não gasto real).
+- **Aba Custos:** virou o quadro "Como a BNIC paga as contas": por conta, entrou − repassado − empenhado (NE). Repasse a outra UG não é gasto. "Faltou" soma as contas negativas; conta com empenho e sem entrada registrada fica à parte. Cota, inadimplência, consumo e estouro viraram "Referências de controle" (cálculos sobre as rubricas, não gasto real).
