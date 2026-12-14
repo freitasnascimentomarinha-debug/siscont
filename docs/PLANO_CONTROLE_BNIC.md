@@ -99,6 +99,27 @@ Lacuna: B4D0FC402DD e G471FC101L0 pagaram empenho, mas **não há ALTCRED deles*
 - **Funcionamento chega por ALTCRED, por enquanto.** Novos caminhos (NC, TED) serão acrescentados quando descobertos; o cadastro de fontes tem de aceitar um tipo novo sem mudar o sistema.
 - **A verificar:** por que não há ALTCRED dos PI `B4D0FC402DD` e `G471FC101L0` (empenhos de 01 e 02/12 já existem no SIAFI). Hipótese: as ALTCRED de funcionamento não foram importadas do SIPLAD ou foram ignoradas pelo filtro "não credita a BNIC". Conferir com o PDF atual do SIPLAD.
 
+## 2-G. REGRA DAS CÉLULAS (do usuário) — corrige o que está acima
+
+Cada ALTCRED tem uma **Célula de Débito (CDD)** (de onde sai) e uma **Célula de Crédito (CDC)** (para onde vai). Só é da BNIC o que envolve a **UGR 40015 e a UGE 40015**:
+
+| Situação | Como o sistema classifica |
+|---|---|
+| **CDC** com UGR 40015 e UGE 40015 | **ENTRADA** da BNIC, na conta do PI da CDC |
+| **CDD** com UGR 40015 e UGE 40015 e a CDC em outra UG | **SAÍDA** (repasse da BNIC) |
+| CDD e CDC ambas da BNIC (UGR/UGE 40015) | **Remanejamento interno** (ex.: troca de ND): não é entrada nem saída, líquido zero |
+| Nenhuma célula da BNIC | Não é da BNIC: ignorar |
+
+**Correções ao levantamento anterior (conferido nas células reais):**
+1. A ALTCRED `G424.2026.AC.00552` (R$ 63.378,68), PI `G.424.FC.N.0.1.B4`, **não é funcionamento recebido**: débito e crédito são da BNIC, mesmo PI, só muda a ND (339039 → 339030). É remanejamento interno.
+2. A `R.2026.AC.04168` (R$ 3.396,92), PI `R.901.51`, **não é entrada**: o débito é do 901.16 da BNIC e o crédito vai para o Com1ºDN (UG 81000). É **saída (repasse)** e o sistema já a cadastra assim (operação SAIDA). Não precisa de conta "Terceiros – outros PI".
+3. Nas 380+ ALTCRED de recurso das OM, a CDD é o PI **de funcionamento da OM pagadora** (ex.: `G.424.FC.C.0.1.B4`, UGE CLogMat) e a CDC é o `R.901.16...` da BNIC. O "FC" que aparece nessas ALTCRED é da **origem**, não da BNIC.
+4. Consequência: **nas ALTCRED hoje cadastradas não existe nenhuma entrada de funcionamento da BNIC** (CDC da BNIC com PI `FC`). O funcionamento (`B4D0FC402DD`, `G471FC101L0`...) chega por outro caminho ou ainda não foi importado do SIPLAD. Falta descobrir (ver 2-F).
+
+Totais de 2026 pela regra (créditos da BNIC no 901.16): R$ 41,82 milhões em 380 documentos (+ 2 docs de R$ 1.182,01 com UGR da BNIC mas UGE outra, a conferir).
+
+**Mudança no sistema decorrente:** a classificação de cada ALTCRED passa a ser calculada pelas células (função pura, testada), com UGR e UGE comparadas pelo código (`40015 - BNIC` → 40015), e o resultado fica visível na tela de Recebimentos como etiqueta (Entrada 901.16 / Entrada funcionamento / Saída / Remanejamento).
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
