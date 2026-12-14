@@ -93,6 +93,12 @@ Lacuna: B4D0FC402DD e G471FC101L0 pagaram empenho, mas **não há ALTCRED deles*
 
 **Consequência:** a água (categoria ÁGUA) pode ser paga com 901.16 **ou** com PI de funcionamento; só o PI diz de onde saiu. Sem o PI no empenho, o custo da BNIC fica invisível.
 
+## 2-F. Decisões de 14/12/2026 sobre os PI encontrados
+
+- **`R.901.51` não é da BNIC.** É a ALTCRED R.2026.AC.04168 (R$ 3.396,92, 09/12), da SecNSNQ (UG 18000): "Atender despesas de RETELMA da SecNSNQ". É dinheiro de terceiro para pagar despesa dele. Fica numa conta própria **"Terceiros — outros PI"**, fora do 901.16, fora do funcionamento e **fora do custo da BNIC**. Regra: PI começando por `R.901` que não seja `R.901.16` cai nessa conta, para o usuário confirmar.
+- **Funcionamento chega por ALTCRED, por enquanto.** Novos caminhos (NC, TED) serão acrescentados quando descobertos; o cadastro de fontes tem de aceitar um tipo novo sem mudar o sistema.
+- **A verificar:** por que não há ALTCRED dos PI `B4D0FC402DD` e `G471FC101L0` (empenhos de 01 e 02/12 já existem no SIAFI). Hipótese: as ALTCRED de funcionamento não foram importadas do SIPLAD ou foram ignoradas pelo filtro "não credita a BNIC". Conferir com o PDF atual do SIPLAD.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
