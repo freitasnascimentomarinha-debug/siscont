@@ -171,16 +171,11 @@ Regras:
 - Tela de cadastro de fontes com a coluna "Descrição" para o usuário registrar o que é cada PI quando descobrir.
 - Valores já lidos (2026, processadas, fora remanejamento): B.441 R$ 9,27 mi; Y.167 R$ 2,28 mi; Z.4C3 R$ 1,39 mi; U.499 R$ 0,6 mi; E.4A2 R$ 0,58 mi; demais pequenos. Z.4C3 e Y.167 também têm saídas (R$ 701 mil e R$ 118 mil).
 
-## 2-K. Risco de contar duas vezes: saída por ALTCRED já lançada como NE
+## 2-K. Saídas por ALTCRED × NE (corrigido pelo usuário)
 
-O usuário avisou que **algumas saídas do PDF já foram lançadas como NE** no Fluxo de caixa. Conferência (por valor, 14/12/2026): das 58 saídas processadas com valor, só 4 têm NE de mesmo valor no sistema, todas ambíguas:
-- Z4C3…AC.12617 e AC.09409 (R$ 20.000,00) × NE 000365 (A. Gomes Serviços de Limpeza, R$ 20.000,00)
-- Z4C3…AC.09411 (R$ 15.000,00) × NE 000201 (Novo Horizonte) ou NE 001034 (Telefônica)
-- R.2026.AC.02782 (R$ 6.800,00) × NE 000960 (Pryme) ou NE 001104 (Anna Luisa França)
+**As saídas do PDF NÃO foram lançadas como NE.** A informação anterior ("algumas já foram lançadas como NE") estava errada. Portanto não há sobreposição: as 69 saídas processadas (R$ 8.964.278,80) são **repasses** que ainda não estão em lugar nenhum do SISCONT (só R$ 3.396,92 está) e entram todas como saída da conta de origem. Os 4 valores iguais a empenhos encontrados por acaso (R$ 20.000,00, R$ 15.000,00, R$ 6.800,00) são coincidência.
 
-As saídas grandes (R$ 5,85 mi, R$ 1,0 mi, R$ 683 mil, R$ 206 mil, R$ 172 mil...) **não** aparecem como NE com o mesmo valor. A busca só por valor é fraca; o usuário sabe quais lançou.
-
-**Regra de projeto:** uma saída por ALTCRED **nunca é somada** à NE da mesma despesa. A ALTCRED de saída tem o campo "Já lançada como NE nº ___" (pode ficar vazio); quando preenchido, ela fica vinculada e **fora da soma de saídas** (a NE já conta). No importador, a conferência por valor e favorecido só **sugere** a ligação; quem confirma é o usuário. Saídas sem NE entram como "repasse" no caixa da conta de origem.
+Salvaguarda mantida, de custo baixo: o importador só avisa quando uma saída tem valor igual ao de uma NE do mesmo período, sem vincular nem descontar nada sozinho.
 
 ## 3. Fases
 
