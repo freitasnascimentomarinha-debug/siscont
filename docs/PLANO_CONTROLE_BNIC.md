@@ -138,6 +138,23 @@ Total de **funcionamento recebido processado: R$ 9.435.718,62** (23 documentos).
 
 **Pergunta ao usuário:** o que são os "outros PI" (`B.441`, `Y.167`, `Z.4C3`, `E.4A2`, `U.499`...)? São créditos para a BNIC executar (descentralização de programas/projetos) e devem ter conta própria; entram nesta mesma regra de células.
 
+## 2-I. Segundo PDF do SIPLAD (187 solicitações): saídas e remanejamentos
+
+Complemento do PDF anterior: aqui estão as ALTCRED em que a CDD é da BNIC. Resultado, só **Processadas**:
+
+| Tipo | Docs | Valor | Está no SISCONT? |
+|---|---|---|---|
+| **SAÍDA** com débito no **901.16** (repasse a outra UG) | 30 | **R$ 7.975.876,13** | **Não** (o sistema só tem 1 saída) |
+| SAÍDA com débito em outros PI (Z.4C3 701 mil, Y.167 118 mil, B.403 73 mil, B.422 50 mil, FC 42 mil...) | 39 | R$ 988.402,67 | Não |
+| **Total de saídas processadas** | 69 | **R$ 8.964.278,80** | Só R$ 3.396,92 |
+| Remanejamento interno (débito e crédito da BNIC) | 89 | R$ 5.555.796,12 | Não (e não deve entrar: líquido zero) |
+
+Principais destinos das saídas: UG 41000 (4 docs, R$ 5.971.845,35), UG 91010 (R$ 733.151,00), UG 71300, 71600, 79000 e 40005. Há ainda saídas em estado "Não processada" (13) e "Devolvido à origem" (7), que **não contam**.
+
+**Efeito no caixa do 901.16:** as entradas processadas de 2026 batem com o sistema (R$ 41,86 milhões), mas as saídas por repasse (R$ 7,98 milhões) **não estão lançadas**. Sem elas, o caixa do 901.16 aparece R$ 7,98 milhões maior que o real.
+
+**Ressalva:** leitura direta do texto do PDF; confirmar pelo importador antes de gravar.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
