@@ -3127,6 +3127,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('heading', { name: 'Custo suportado pela BNIC' }).waitFor();
     for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-bolso').innerText()); i++) await page.waitForTimeout(250);
     ok(/500,00/.test(await page.getByTestId('total-bolso').innerText()), 'total = funcionamento sem recurso (1.500 gastos − 1.000 recebidos)');
+    ok(/1\.500,00/.test(await page.getByTestId('total-gastou').innerText()) && /500,00/.test(await page.getByTestId('total-saldo').innerText()), 'fluxo: recebeu 1.000, gastou 1.500, saldo −500');
+    ok(await page.locator('#fluxo-bolso').getByText('Funcionamento', { exact: true }).isVisible(), 'o fluxo lista a origem Funcionamento');
     ok(await page.locator('#func-bolso').getByText('B.4D0.FC').isVisible(), 'lista a conta de funcionamento');
     await page.getByLabel('Computar Funcionamento sem recurso recebido').uncheck();
     ok(/R\$\s*0,00/.test(await page.getByTestId('total-bolso').innerText()), 'desmarcar o item tira do total');

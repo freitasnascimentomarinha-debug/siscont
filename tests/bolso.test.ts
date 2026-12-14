@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { calcularBolso, caixaDosDocumentos, totaisPorFamilia } from '../utils/bolso';
+import { calcularBolso, caixaDosDocumentos, fluxoBNIC, totaisPorFamilia } from '../utils/bolso';
 
 const base = {
   cotaBNIC: 1000, inadimplencia: 200, consumoBase: 300, estouro: 50,
   contasFuncionamento: [{ chave: 'B.4D0.FC', entrou: 6275000, repassado: 0, empenhado: 6290000 }, { chave: 'G.424.FC', entrou: 500, repassado: 100, empenhado: 200 }],
-  caixa: { entrou: 10000, empenhado: 7000, repassado: 1000 }, adiantamentos: 800, creditosAcerto: 200, aReceber: { total: 5000, vencido: 3000 },
+  caixa: { entrou: 10000, empenhado: 7000, repassado: 1000 }, aReceber: { total: 5000, vencido: 3000 },
 };
 
 describe('o que sai do bolso', () => {
@@ -18,15 +18,10 @@ describe('o que sai do bolso', () => {
     expect(calcularBolso(base, new Set(['cota', 'inadimplencia'] as const)).totalBolso).toBe(1200);
     expect(calcularBolso(base, new Set()).totalBolso).toBe(0);
   });
-  it('caixa, devido às OM e caixa livre', () => {
+  it('caixa do 901.16 e a receber', () => {
     const r = calcularBolso(base);
     expect(r.caixa.resultado).toBe(2000);
-    expect(r.devido).toEqual({ adiantamentos: 800, creditosAcerto: 200, total: 1000 });
-    expect(r.caixaLivre).toBe(1000);
     expect(r.aReceber).toEqual({ total: 5000, vencido: 3000 });
-  });
-  it('caixa livre negativo quando o devido às OM passa do caixa', () => {
-    expect(calcularBolso({ ...base, caixa: { entrou: 100, empenhado: 0, repassado: 0 } }).caixaLivre).toBe(-900);
   });
 });
 
@@ -48,6 +43,14 @@ describe('contas por tipo', () => {
       { familia: 'RANCHO', entrou: 100, repassado: 0, empenhado: 30 }, { familia: 'RANCHO', entrou: 50, repassado: 10, empenhado: 20 },
       { familia: 'SOBRAS', entrou: 0, repassado: 0, empenhado: 5 },
     ], ['RANCHO', 'SOBRAS', 'FUNCIONAMENTO']);
-    expect(r).toEqual([{ familia: 'RANCHO', contas: 2, entrou: 150, gasto: 60, saldo: 90 }, { familia: 'SOBRAS', contas: 1, entrou: 0, gasto: 5, saldo: -5 }, { familia: 'FUNCIONAMENTO', contas: 0, entrou: 0, gasto: 0, saldo: 0 }]);
+    expect(r).toEqual([{ familia: 'RANCHO', contas: 2, entrou: 150, empenhado: 50, repassado: 10, gasto: 60, saldo: 90 }, { familia: 'SOBRAS', contas: 1, entrou: 0, empenhado: 5, repassado: 0, gasto: 5, saldo: -5 }, { familia: 'FUNCIONAMENTO', contas: 0, entrou: 0, empenhado: 0, repassado: 0, gasto: 0, saldo: 0 }]);
+  });
+});
+
+describe('fluxo da BNIC', () => {
+  it('recebeu × gastou por origem e no total', () => {
+    const f = fluxoBNIC({ entrou: 1000, empenhado: 600, repassado: 100 }, [{ familia: 'RANCHO', entrou: 500, empenhado: 450, repassado: 0 }, { familia: 'OUTROS', entrou: 0, empenhado: 20, repassado: 5 }], x => x);
+    expect(f.linhas.map(l => [l.origem, l.recebeu, l.gastou, l.saldo])).toEqual([['901.16 (recursos das OM)', 1000, 700, 300], ['RANCHO', 500, 450, 50], ['OUTROS', 0, 25, -25]]);
+    expect(f.total).toEqual({ origem: 'Total', recebeu: 1500, empenhado: 1070, repassado: 105, gastou: 1175, saldo: 325 });
   });
 });

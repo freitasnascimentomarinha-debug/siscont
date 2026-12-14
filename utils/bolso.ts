@@ -26,7 +26,6 @@ export interface EntradaBolso {
   /** contas de funcionamento (já filtradas pelo período) */
   contasFuncionamento: Pick<ResumoConta, 'chave' | 'entrou' | 'repassado' | 'empenhado'>[];
   caixa: { entrou: number; empenhado: number; repassado: number };
-  adiantamentos: number; creditosAcerto: number;
   aReceber: { total: number; vencido: number };
 }
 
@@ -34,12 +33,9 @@ export interface ResultadoBolso {
   itens: { id: IdItemBolso; rotulo: string; explicacao: string; valor: number }[];
   funcionamento: { chave: string; entrou: number; gasto: number; semRecurso: number }[];
   caixa: { entrou: number; empenhado: number; repassado: number; resultado: number };
-  devido: { adiantamentos: number; creditosAcerto: number; total: number };
   aReceber: { total: number; vencido: number };
   /** soma dos itens marcados */
   totalBolso: number;
-  /** caixa − devido às OM: o que sobra de verdade na conta depois de reservar o que é das OM */
-  caixaLivre: number;
 }
 
 export function calcularBolso(e: EntradaBolso, marcados: Set<IdItemBolso> = new Set(ITENS_BOLSO.map(i => i.id))): ResultadoBolso {
@@ -53,14 +49,11 @@ export function calcularBolso(e: EntradaBolso, marcados: Set<IdItemBolso> = new 
   };
   const itens = ITENS_BOLSO.map(i => ({ ...i, valor: valores[i.id] }));
   const resultado = r2(e.caixa.entrou - e.caixa.empenhado - e.caixa.repassado);
-  const devidoTotal = r2(e.adiantamentos + e.creditosAcerto);
   return {
     itens, funcionamento,
     caixa: { entrou: r2(e.caixa.entrou), empenhado: r2(e.caixa.empenhado), repassado: r2(e.caixa.repassado), resultado },
-    devido: { adiantamentos: r2(e.adiantamentos), creditosAcerto: r2(e.creditosAcerto), total: devidoTotal },
     aReceber: { total: r2(e.aReceber.total), vencido: r2(e.aReceber.vencido) },
     totalBolso: r2(itens.filter(i => marcados.has(i.id)).reduce((s, i) => s + i.valor, 0)),
-    caixaLivre: r2(resultado - devidoTotal),
   };
 }
 
@@ -84,6 +77,24 @@ export function totaisPorFamilia(contas: Pick<ResumoConta, 'familia' | 'entrou' 
   return familias.map(f => {
     const cs = contas.filter(c => c.familia === f);
     const entrou = r2(cs.reduce((s, c) => s + c.entrou, 0)), gasto = r2(cs.reduce((s, c) => s + c.repassado + c.empenhado, 0));
-    return { familia: f, contas: cs.length, entrou, gasto, saldo: r2(entrou - gasto) };
+    const empenhado = r2(cs.reduce((s, c) => s + c.empenhado, 0)), repassado = r2(cs.reduce((s, c) => s + c.repassado, 0));
+    return { familia: f, contas: cs.length, entrou, empenhado, repassado, gasto, saldo: r2(entrou - gasto) };
   });
+}
+
+export interface LinhaFluxo { origem: string; recebeu: number; empenhado: number; repassado: number; gastou: number; saldo: number }
+/**
+ * O fluxo da BNIC: quanto recebeu e quanto gastou, por origem do recurso (901.16 e cada tipo de conta).
+ * Recebeu = ALTCRED de entrada processadas; gastou = NE (empenhado) + repasses a outras UG. Saldo = recebeu − gastou.
+ */
+export function fluxoBNIC(
+  c901: { entrou: number; empenhado: number; repassado: number },
+  porTipo: { familia: string; entrou: number; empenhado: number; repassado: number }[],
+  rotulo: (familia: string) => string,
+) {
+  const linha = (origem: string, recebeu: number, empenhado: number, repassado: number): LinhaFluxo =>
+    ({ origem, recebeu: r2(recebeu), empenhado: r2(empenhado), repassado: r2(repassado), gastou: r2(empenhado + repassado), saldo: r2(recebeu - empenhado - repassado) });
+  const linhas = [linha('901.16 (recursos das OM)', c901.entrou, c901.empenhado, c901.repassado), ...porTipo.map(t => linha(rotulo(t.familia), t.entrou, t.empenhado, t.repassado))];
+  const soma = (k: 'recebeu' | 'empenhado' | 'repassado') => linhas.reduce((s, l) => s + l[k], 0);
+  return { linhas, total: linha('Total', soma('recebeu'), soma('empenhado'), soma('repassado')) };
 }

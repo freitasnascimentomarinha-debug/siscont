@@ -251,3 +251,6 @@ Correção no leitor da planilha: a data da NE vem em células mescladas (só a 
 
 ### Tipo Manutenção (MN) (script 057)
 Contas com "MN" no PI (G.424.MN, G.484.MN) ficam no tipo próprio **Manutenção (MN)**, à parte do Funcionamento (FC), e não entram no custo suportado até o usuário decidir juntar.
+
+### Custo suportado: o fluxo (recebeu × gastou)
+A aba mostra primeiro o fluxo por origem (901.16 e cada tipo de conta): recebeu (ALTCRED de entrada), empenhado (NE), repassado e saldo. Retirados o "devido às OM" e o "caixa livre": o sistema não sabe se o adiantamento já foi gasto (caixa único); o controle por OM fica em Créditos recebidos.
