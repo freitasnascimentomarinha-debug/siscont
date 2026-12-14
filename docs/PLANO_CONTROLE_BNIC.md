@@ -1,6 +1,6 @@
 # Plano de trabalho — controle total do que entra e sai da BNIC
 
-> RASCUNHO para validação. Nada foi alterado no sistema; só este documento.
+> RASCUNHO v2 (com as respostas do usuário). Nada foi alterado no sistema; só este documento.
 
 ## 1. Como entendi o funcionamento
 
@@ -22,6 +22,25 @@ Inclui: a cota da BNIC no rateio da taxa, a inadimplência das OM que a base cob
 - `received_documents.celulas` já guarda PTRES, FR, ND, PI, UGR, UGE de cada ALTCRED importada do SIPLAD.
 - `utils/gastosBNIC.ts` já separa previsto × empenhado × recebido por rubrica, cota BNIC e inadimplência.
 - Livro de créditos por OM (`creditos_om`), `finalidade` da ALTCRED, auditoria, Fluxo de caixa por categoria.
+
+## 2-B. Regra central (confirmada pelo usuário): dois livros com o mesmo dinheiro
+
+O recurso é **um só** (conta R.901.16): tudo que entra paga as despesas da BNIC, qualquer que seja a OM que mandou. A **fatura não é o dinheiro**: é o controle de **quem pagou e quem está devendo** a parte de cada OM nas contas que a BNIC já paga/recolhe.
+
+| Livro | Pergunta que responde | Itens |
+|---|---|---|
+| **1. Caixa (real)** | O que entrou e o que saiu de verdade? | Entradas ALTCRED/GRU (qualquer finalidade, inclusive adiantamento e funcionamento de outros PI) e saídas (empenhos/pagamentos) |
+| **2. Controle (faturas)** | Quem pagou, quem deve, quem tem crédito? | Faturas emitidas, baixas, **adiantamentos** (OM sem fatura em aberto que mandou recurso) e créditos de acerto |
+
+Consequência: **adiantamento é dinheiro já gasto** (entra no caixa e paga despesa), mas continua registrado como **crédito da OM** para abater faturas futuras. Ou seja, a BNIC "empresta" o caixa dela para cobrir a diferença até a OM ser faturada.
+
+**O que sai do bolso da BNIC** (a medir, por mês e por exercício):
+- *Resultado de caixa* = entradas − saídas (negativo = a BNIC bancou com recurso próprio/funcionamento).
+- *Obrigações com as OM* = adiantamentos + créditos ainda não abatidos (recurso que já foi gasto mas pertence a OM).
+- *A receber das OM* = faturas em aberto (inadimplência que a base cobre).
+- **Custo líquido da BNIC** = despesas totais − recursos recebidos de terceiros + obrigações com as OM (adiantamentos usados) − a receber quando virar pagamento. Itens que contam por enquanto: cota da BNIC no rateio, inadimplência, consumo da base, estouro de rubrica, funcionamento sem recurso recebido.
+
+Respostas já dadas: outros PI = por ALTCRED por enquanto (origens ainda sendo descobertas); origem do PI/ND do empenho = ainda a definir; recurso B = despesa de funcionamento; visão por mês e por exercício; sobra de recurso é usada para pagar despesas.
 
 ## 3. Fases
 
@@ -45,10 +64,9 @@ Inclui: a cota da BNIC no rateio da taxa, a inadimplência das OM que a base cob
 
 **Fase 7 — Testes e publicação.** Testes unitários das regras, e2e das telas, conforme o CLAUDE.md.
 
-## 4. Perguntas que preciso que você responda
-1. Quais são os "outros PI" e de onde vêm (comandos/setores)? Chegam por ALTCRED no SIPLAD, descentralização (NC/TED) ou outro caminho?
-2. Para as saídas: de onde sai a informação de PI/ND do empenho — digitada no Fluxo de caixa, ou existe extrato do SIAFI/Tesouro Gerencial que possamos importar?
-3. "O que sai do bolso" deve contar quais itens? (cota da BNIC na taxa; inadimplência; consumo da base; estouro de rubrica; funcionamento sem recurso recebido) — algum fica de fora?
-4. O recurso de funcionamento (B) tem destino fixo (tipo de despesa) ou cobre qualquer despesa da BNIC?
-5. A visão é por exercício, por mês ou ambos? Precisa de comparar com exercícios anteriores?
-6. Sobra de recurso de terceiros: fica parada na BNIC, é devolvida ou vira adiantamento (como já funciona)?
+## 4. Ainda em aberto (descobrir durante a Fase 0)
+1. Lista dos outros PI e de quem manda cada um (a ser levantada nas ALTCRED já importadas: o sistema pode listar os PI/PTRES/FR/ND distintos das células de crédito para você confirmar).
+2. De onde vem o PI/ND dos empenhos (digitar no Fluxo de caixa, ou importar extrato do SIAFI/Tesouro Gerencial).
+3. Como tratar um empenho pago com recurso misto.
+
+**Primeiro passo proposto (só leitura, sem mudar nada):** levantar nas ALTCRED já cadastradas todos os PI, PTRES, FR e ND dos créditos recebidos, com valor por mês, e mostrar para você marcar "isso é taxa/serviço de OM" ou "isso é funcionamento". Com isso a Fase 1 sai pronta.
