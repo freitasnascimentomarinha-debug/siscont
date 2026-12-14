@@ -120,6 +120,24 @@ Totais de 2026 pela regra (créditos da BNIC no 901.16): R$ 41,82 milhões em 38
 
 **Mudança no sistema decorrente:** a classificação de cada ALTCRED passa a ser calculada pelas células (função pura, testada), com UGR e UGE comparadas pelo código (`40015 - BNIC` → 40015), e o resultado fica visível na tela de Recebimentos como etiqueta (Entrada 901.16 / Entrada funcionamento / Saída / Remanejamento).
 
+## 2-H. PDF completo do SIPLAD (14/12/2026, 706 páginas, 653 solicitações) lido pela regra das células
+
+Só ALTCRED **Processadas**, só entradas (CDC com UGR e UGE 40015, e a CDD em outra UG; remanejamento interno fora). Conferência: o 901.16 do PDF (381 docs, R$ 41.855.537,61) bate com o que já está no SISCONT (380 docs, R$ 41.823.821,19; falta 1 documento recente).
+
+| Conta | Docs | Valor 2026 | Está no SISCONT? |
+|---|---|---|---|
+| **901.16** | 381 | 41.855.537,61 | Sim |
+| **Funcionamento (FC)**: `B.4D0.FC…DD` (PTRES 174713, FR 1000000000), vindo de UG 40001/40000 | 11 | 6.275.000,00 | **Não** |
+| **Funcionamento (FC)**: `G.424.FC.N…B4` (PTRES 174672), vindo de UG 40001 | 12 | 3.160.718,62 | **Não** (só um remanejamento interno) |
+| **Funcionamento (FC)**: `G.471.FC…L0` (PTRES 236885) | 1 | 1.200.494,92, Não processada | Não |
+| **Outros PI**, nem 901.16 nem FC: `B.441` 9,27 mi; `Y.167…PZ` 2,28 mi; `Z.4C3` 1,39 mi; `U.499` 0,6 mi; `E.4A2` 0,58 mi; `B.440`, `B.422`, `B.403`, `B.417`, `K.412`, `G.424…` (soma menor) | ~100 | ~R$ 14,8 milhões | **Não** |
+
+Total de **funcionamento recebido processado: R$ 9.435.718,62** (23 documentos). Foi o que faltava para explicar os empenhos de água de dezembro pagos com `B4D0FC402DD` e `G471FC101L0`.
+
+**Atenção:** a leitura rápida do texto do PDF (fora do importador do sistema) deixa UGE em branco quando a célula quebra em duas linhas; os números acima precisam ser repetidos pelo importador do SISCONT antes de virar regra.
+
+**Pergunta ao usuário:** o que são os "outros PI" (`B.441`, `Y.167`, `Z.4C3`, `E.4A2`, `U.499`...)? São créditos para a BNIC executar (descentralização de programas/projetos) e devem ter conta própria; entram nesta mesma regra de células.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
