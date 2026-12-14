@@ -3117,7 +3117,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  â
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true });
     const mov = (n, nat, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: 'B.4D0.FC', pi: 'B4D0FC402DD', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
     db.movimentos_fonte.push(mov('2026NC000001', 'ENTRADA', 1000), mov('740015000012026NE000001', 'EMPENHO', 1500));
-    await page.getByRole('button', { name: 'Custo suportado pela BNIC' }).first().click();
+    await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
+    await page.getByRole('tab', { name: 'Custo suportado pela BNIC' }).click();
     await page.getByRole('heading', { name: 'Custo suportado pela BNIC' }).waitFor();
     for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-bolso').innerText()); i++) await page.waitForTimeout(250);
     ok(/500,00/.test(await page.getByTestId('total-bolso').innerText()), 'total = funcionamento sem recurso (1.500 gastos âˆ’ 1.000 recebidos)');

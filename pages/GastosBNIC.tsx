@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronDown, ChevronRight, Download, Pencil, Printer, RefreshCw } from 'lucide-react';
 // @ts-ignore - pacote xlsx sem tipos completos no build
@@ -31,7 +31,7 @@ type MetricaRubrica = 'previsto' | 'empenhado' | 'recebido';
 const ROTULO_METRICA: Record<MetricaRubrica, string> = { previsto: 'Previsto', empenhado: 'Empenhado', recebido: 'Recebido das OM' };
 
 /** Gastos da BNIC reunidos num lugar só: o que está previsto, o que já foi empenhado e recebido, o consumo da própria base e os fornecedores. */
-export const GastosBNIC: React.FC = () => {
+const GastosPainel: React.FC = () => {
   const { user } = useAuth();
   const admin = veComoAdmin(user?.role);
   const hoje = hojeISO();
@@ -350,6 +350,26 @@ export const GastosBNIC: React.FC = () => {
       {imprimindo && sel && <ImprimirSelecao aberto={imprimindo} onClose={() => setImprimindo(false)} gastos={gastos} utilidades={utilidades} sel={sel} onMudar={setSel} onImprimir={imprimirSelecao} rotuloPeriodo={rotuloPeriodo} />}
       {editandoGrupos && <EditarGrupos rubricas={rubricas} atuais={opcoes.grupos} onSalvar={salvarGrupos} onClose={() => setEditandoGrupos(false)} />}
       {juntando && <JuntarFornecedor origem={juntando} todos={gastos.fornecedores} onSalvar={a => juntar(juntando, a)} onClose={() => setJuntando(null)} />}
+    </div>
+  );
+};
+
+
+const Bolso = lazy(() => import('./Bolso').then(m => ({ default: m.Bolso })));
+type AbaGastos = 'gastos' | 'custo';
+/** Gastos da BNIC com duas abas: o detalhe por rubrica e fornecedor, e o resumo do que a BNIC suporta (caixa, devido às OM, a receber). */
+export const GastosBNIC: React.FC = () => {
+  const [aba, setAba] = useState<AbaGastos>('gastos');
+  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custo suportado pela BNIC']];
+  return (
+    <div className="space-y-4">
+      <div role="tablist" className="flex gap-1 border-b border-slate-200">
+        {abas.map(([id, rotulo]) => (
+          <button key={id} role="tab" aria-selected={aba === id} onClick={() => setAba(id)}
+            className={`px-4 py-2 text-sm font-semibold -mb-px border-b-2 ${aba === id ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{rotulo}</button>
+        ))}
+      </div>
+      {aba === 'gastos' ? <GastosPainel /> : <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}><Bolso /></Suspense>}
     </div>
   );
 };

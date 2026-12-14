@@ -81,7 +81,7 @@ export const Bolso: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Custo suportado pela BNIC</h1>
+          <h2 className="text-xl font-bold text-slate-800">Custo suportado pela BNIC</h2>
           <p className="text-slate-500 text-sm max-w-3xl">O dinheiro é um só (conta 901.16); a fatura é o controle de quem pagou e quem deve. Aqui ficam separados o caixa, o que é das OM, o que falta receber e o custo efetivamente suportado pela base.</p>
         </div>
         <div className="flex items-end gap-2 flex-wrap text-sm">
