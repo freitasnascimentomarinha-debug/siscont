@@ -28,7 +28,7 @@ export async function listarFontes(): Promise<FonteRecurso[]> {
 }
 
 export async function salvarFonte(f: Pick<FonteRecurso, 'chave' | 'descricao'> & Partial<FonteRecurso>) {
-  const { error } = await supabase.from('fontes_recurso').update({ descricao: f.descricao?.trim() || null, ...(f.ativo === undefined ? {} : { ativo: f.ativo }) }).eq('chave', f.chave);
+  const { error } = await supabase.from('fontes_recurso').update({ descricao: f.descricao?.trim() || null, ...(f.ativo === undefined ? {} : { ativo: f.ativo }), ...(f.familia ? { familia: f.familia } : {}) }).eq('chave', f.chave);
   checar(error);
 }
 

@@ -234,3 +234,6 @@ Tela **Custo suportado pela BNIC** (menu Contabilidade de custos), com exercíci
 - **Devido às OM**: adiantamentos com saldo + créditos de acerto. **A receber**: faturas em aberto e a parte vencida.
 - Regra em `utils/bolso.ts` (testes em `tests/bolso.test.ts`); cenário e2e "Quanto sai do bolso".
 - Os itens podem se sobrepor (ex.: estouro e cota); por isso a seleção é do usuário.
+
+### Andamento — Rancho e Sobras lícitas (script 056)
+Tipos de conta fora do 901.16: **Funcionamento** (PI com FC), **Rancho** (B.441.01, "alimentação de militares em rancho"), **Sobras lícitas** (Z.4C3.SL*, "sobras lícitas do município") e **Outros PI**. A classificação é automática pelo PI e pode ser trocada por conta na tela Outras fontes de recurso (B.441.MR* e demais ficam em Outros PI até o usuário decidir). Aba Custo suportado mostra entrou × gasto × saldo por tipo; rancho e sobras ainda não compõem o custo suportado.

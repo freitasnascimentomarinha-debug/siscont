@@ -13,11 +13,11 @@
  *  - FORA          nenhuma célula da BNIC
  *  - INDEFINIDO    sem células lidas (não dá para afirmar)
  */
-export type FamiliaFonte = 'R90116' | 'FUNCIONAMENTO' | 'OUTROS';
+export type FamiliaFonte = 'R90116' | 'FUNCIONAMENTO' | 'RANCHO' | 'SOBRAS' | 'OUTROS';
 export type NaturezaAltcred = 'ENTRADA' | 'SAIDA' | 'INTERNO' | 'FORA' | 'INDEFINIDO';
 
 export const UG_BNIC = '40015';
-export const ROTULO_FAMILIA: Record<FamiliaFonte, string> = { R90116: '901.16 (recursos das OM)', FUNCIONAMENTO: 'Funcionamento', OUTROS: 'Outros PI' };
+export const ROTULO_FAMILIA: Record<FamiliaFonte, string> = { R90116: '901.16 (recursos das OM)', FUNCIONAMENTO: 'Funcionamento', RANCHO: 'Rancho', SOBRAS: 'Sobras lícitas', OUTROS: 'Outros PI' };
 export const ROTULO_NATUREZA: Record<NaturezaAltcred, string> = {
   ENTRADA: 'Entrada', SAIDA: 'Saída (repasse)', INTERNO: 'Remanejamento interno', FORA: 'Não é da BNIC', INDEFINIDO: 'Sem células',
 };
@@ -37,6 +37,9 @@ export function familiaDoPi(pi?: string | null): FamiliaFonte {
   if (c.startsWith('R90116')) return 'R90116';
   // o código do PI tem 11 posições: [A][BBB][CC]...; "FC" fica nas posições 5-6 (índices 4 e 5)
   if (c.slice(4, 6) === 'FC') return 'FUNCIONAMENTO';
+  // rancho: B.441.01 ("alimentação de militares em rancho"); sobras lícitas: Z.4C3.SL* ("sobras lícitas do município")
+  if (c.startsWith('B44101')) return 'RANCHO';
+  if (c.startsWith('Z4C3') && c.slice(4, 6) === 'SL') return 'SOBRAS';
   return 'OUTROS';
 }
 

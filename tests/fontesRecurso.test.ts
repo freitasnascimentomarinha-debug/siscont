@@ -11,7 +11,7 @@ describe('fontes de recurso: PI', () => {
     expect(familiaDoPi('B.4D0.FC.4.0.2.DD')).toBe('FUNCIONAMENTO');
     expect(familiaDoPi('G471FC101L0')).toBe('FUNCIONAMENTO');
     expect(familiaDoPi('G424FCA01B4')).toBe('FUNCIONAMENTO');
-    expect(familiaDoPi('B.441.01.0.0.2.DD')).toBe('OUTROS');
+    expect(familiaDoPi('B.441.01.0.0.2.DD')).toBe('RANCHO');
     expect(familiaDoPi('Y.167.MT.4.0.1.PZ')).toBe('OUTROS');
     expect(familiaDoPi(null)).toBe('OUTROS');
   });
@@ -33,9 +33,9 @@ describe('fontes de recurso: classificação pelas células', () => {
     const r = classificarAltcred([cel('DEBITO', 'B.4D0.FC.4.0.2.DD', { ugr: '40001 - X', uge: '40001 - X' }, 1600000), cel('CREDITO', 'B.4D0.FC.4.0.2.DD', bnic, 1600000)]);
     expect(r).toMatchObject({ natureza: 'ENTRADA', familia: 'FUNCIONAMENTO', chave: 'B.4D0.FC', valor: 1600000 });
   });
-  it('outro PI → ENTRADA OUTROS, conta B.441.01', () => {
+  it('outro PI → ENTRADA RANCHO, conta B.441.01', () => {
     const r = classificarAltcred([cel('DEBITO', 'B.441.01.0.0.2.DD', { ugr: '40001 - X', uge: '40001 - X' }), cel('CREDITO', 'B.441.01.0.0.2.DD', bnic)]);
-    expect(r).toMatchObject({ natureza: 'ENTRADA', familia: 'OUTROS', chave: 'B.441.01' });
+    expect(r).toMatchObject({ natureza: 'ENTRADA', familia: 'RANCHO', chave: 'B.441.01' });
   });
   it('repasse: débito no 901.16 da BNIC e crédito em outra UG (R.2026.AC.04168) → SAIDA', () => {
     const r = classificarAltcred([cel('DEBITO', 'R.901.16.0.0.1.B4', bnic, 3396.92), cel('CREDITO', 'R.901.51.0.0.1.B4', { ugr: '81000 - Com1ºDN', uge: '81000 - Com1ºDN' }, 3396.92)]);
@@ -110,5 +110,17 @@ describe('fontes de recurso: ehDeOutraConta', () => {
     expect(ehDeOutraConta([cel('DEBITO', 'G.424.FC.C.0.1.B4', { ugr: '40005 - X', uge: '40014 - X' }), cel('CREDITO', 'R.901.16.0.0.1.B4', bnic)])).toBe(false);
     expect(ehDeOutraConta([cel('DEBITO', 'X.1.TESTE.0', { ugr: '12345 - X', uge: '12345 - X' }), cel('CREDITO', 'R.TESTE.0', bnic)])).toBe(false);
     expect(ehDeOutraConta([])).toBe(false);
+  });
+});
+
+import { familiaDoPi as _fam } from '../utils/fontesRecurso';
+describe('rancho e sobras lícitas', () => {
+  it('classifica pelo PI', () => {
+    expect(_fam('B44101002DD')).toBe('RANCHO');
+    expect(_fam('Z4C3SLA01B4')).toBe('SOBRAS');
+    expect(_fam('Z4C3SLNZ1B4')).toBe('SOBRAS');
+    expect(_fam('B4D0FC402DD')).toBe('FUNCIONAMENTO');
+    expect(_fam('B441MRM02DD')).toBe('OUTROS');
+    expect(_fam('R90116001B4')).toBe('R90116');
   });
 });

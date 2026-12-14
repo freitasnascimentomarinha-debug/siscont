@@ -19,7 +19,7 @@ const lerArquivo = (f: File) => new Promise<ArrayBuffer>((res, rej) => {
   r.readAsArrayBuffer(f);
 });
 const ROTULO_NAT = { ENTRADA: 'Entrada (ALTCRED)', SAIDA: 'Repasse (ALTCRED)', EMPENHO: 'Empenho (NE)' } as const;
-const COR_FAMILIA: Record<FamiliaFonte, string> = { R90116: 'bg-sky-100 text-sky-800', FUNCIONAMENTO: 'bg-emerald-100 text-emerald-800', OUTROS: 'bg-amber-100 text-amber-800' };
+const COR_FAMILIA: Record<FamiliaFonte, string> = { R90116: 'bg-sky-100 text-sky-800', FUNCIONAMENTO: 'bg-emerald-100 text-emerald-800', RANCHO: 'bg-rose-100 text-rose-800', SOBRAS: 'bg-violet-100 text-violet-800', OUTROS: 'bg-amber-100 text-amber-800' };
 
 interface Previa { origem: 'SIPLAD' | 'NE'; movs: MovFonte[]; avisos: string[] }
 
@@ -119,6 +119,11 @@ export const FontesRecurso: React.FC = () => {
     catch (e: any) { notify.error(e.message || 'Não foi possível salvar.'); }
   };
 
+  const mudarFamilia = async (f: FonteRecurso, familia: FamiliaFonte) => {
+    try { await salvarFonte({ chave: f.chave, descricao: f.descricao, familia }); setFontes(fs => fs.map(x => x.chave === f.chave ? { ...x, familia } : x)); }
+    catch (e: any) { notify.error(e.message || 'Não foi possível salvar.'); }
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -175,7 +180,7 @@ export const FontesRecurso: React.FC = () => {
       <Secao titulo="Contas" subtitulo="Dê um nome a cada conta quando descobrir o que é; o nome do Tesouro Gerencial já vem preenchido quando houve importação de NE." id="contas-fontes"
         acoes={<div className="flex gap-2 text-sm">
           <select aria-label="Ano" className="border rounded px-2 py-1" value={ano} onChange={e => setAno(e.target.value)}><option value="todos">Todos os anos</option>{anos.map(a => <option key={a} value={a}>{a}</option>)}</select>
-          <select aria-label="Tipo de conta" className="border rounded px-2 py-1" value={filtroFamilia} onChange={e => setFiltroFamilia(e.target.value as any)}><option value="todas">Todos os tipos</option><option value="FUNCIONAMENTO">Funcionamento</option><option value="OUTROS">Outros PI</option></select>
+          <select aria-label="Tipo de conta" className="border rounded px-2 py-1" value={filtroFamilia} onChange={e => setFiltroFamilia(e.target.value as any)}><option value="todas">Todos os tipos</option><option value="FUNCIONAMENTO">Funcionamento</option><option value="RANCHO">Rancho</option><option value="SOBRAS">Sobras lícitas</option><option value="OUTROS">Outros PI</option></select>
         </div>}>
         {carregando ? <Vazio>Carregando…</Vazio> : !contas.length ? <Vazio>Nenhum movimento ainda. Importe o PDF do SIPLAD e a planilha de NE do Tesouro Gerencial.</Vazio> : (
           <div className="overflow-x-auto">
@@ -188,7 +193,9 @@ export const FontesRecurso: React.FC = () => {
                   <React.Fragment key={c.chave}>
                     <tr className="border-b border-slate-100 align-top">
                       <td className="py-1.5"><button type="button" aria-label={abertaAgora ? 'Fechar detalhes' : 'Abrir detalhes'} onClick={() => setAberta(abertaAgora ? null : c.chave)}>{abertaAgora ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></td>
-                      <td className="pr-3 font-mono whitespace-nowrap">{c.chave}<div><span className={`text-[11px] px-1.5 py-0.5 rounded ${COR_FAMILIA[c.familia]}`}>{ROTULO_FAMILIA[c.familia]}</span></div></td>
+                      <td className="pr-3 font-mono whitespace-nowrap">{c.chave}<div>{f && podeEditar && c.familia !== 'R90116'
+                        ? <select aria-label={`Tipo da conta ${c.chave}`} className={`text-[11px] px-1 py-0.5 rounded border-0 ${COR_FAMILIA[c.familia]}`} value={c.familia} onChange={e => mudarFamilia(f, e.target.value as FamiliaFonte)}>{(['FUNCIONAMENTO', 'RANCHO', 'SOBRAS', 'OUTROS'] as FamiliaFonte[]).map(x => <option key={x} value={x}>{ROTULO_FAMILIA[x]}</option>)}</select>
+                        : <span className={`text-[11px] px-1.5 py-0.5 rounded ${COR_FAMILIA[c.familia]}`}>{ROTULO_FAMILIA[c.familia]}</span>}</div></td>
                       <td className="pr-3 min-w-[14rem]">{f && podeEditar
                         ? <input aria-label={`Nome da conta ${c.chave}`} className="w-full border rounded px-2 py-1 text-sm" defaultValue={f.descricao || ''} placeholder="O que é este PI?" onBlur={e => salvarDescricao(f, e.target.value)} />
                         : <span className="text-slate-600">{f?.descricao || '—'}</span>}</td>

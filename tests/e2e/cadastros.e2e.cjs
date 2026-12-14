@@ -3107,6 +3107,10 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByLabel('Nome da conta B.441.01').blur();
     for (let i = 0; i < 40 && db.fontes_recurso.find(f => f.chave === 'B.441.01')?.descricao !== 'Rancho BNIC'; i++) await page.waitForTimeout(250);
     ok(db.fontes_recurso.find(f => f.chave === 'B.441.01')?.descricao === 'Rancho BNIC', 'o nome digitado da conta é salvo');
+    ok(await page.getByLabel('Tipo da conta B.441.01').inputValue() === 'RANCHO', 'B.441.01 entra como Rancho');
+    await page.getByLabel('Tipo da conta B.441.01').selectOption('OUTROS');
+    for (let i = 0; i < 40 && db.fontes_recurso.find(f => f.chave === 'B.441.01')?.familia !== 'OUTROS'; i++) await page.waitForTimeout(250);
+    ok(db.fontes_recurso.find(f => f.chave === 'B.441.01')?.familia === 'OUTROS' && db.fontes_recurso.find(f => f.chave === 'B.441.01')?.descricao === 'Rancho BNIC', 'mudar o tipo da conta grava e mantém o nome');
     // importar de novo não duplica
     await page.locator('input[type=file][accept=".xlsx,.xls"]').setInputFiles(xls);
     await page.getByTestId('previa-fontes').waitFor({ timeout: 15000 });

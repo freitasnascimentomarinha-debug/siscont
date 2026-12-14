@@ -6,8 +6,8 @@ import { useGastosBNIC } from '../components/gastos/useGastos';
 import { listarFontes, listarMovimentos, MovGravado } from '../services/fontesRecursoService';
 import { listarLivroCreditos } from '../services/creditosOmService';
 import { listaAdiantamentos } from '../utils/adiantamentos';
-import { ITENS_BOLSO, IdItemBolso, calcularBolso, caixaDosDocumentos } from '../utils/bolso';
-import { resumirContas } from '../utils/fontesRecurso';
+import { ITENS_BOLSO, IdItemBolso, calcularBolso, caixaDosDocumentos, totaisPorFamilia } from '../utils/bolso';
+import { ROTULO_FAMILIA, resumirContas } from '../utils/fontesRecurso';
 import { saldoPorOm } from '../utils/creditosOm';
 import { classificarSituacao } from '../utils/situacaoSiplad';
 import { baixarRelatorio } from '../utils/pdfRelatorio';
@@ -40,7 +40,9 @@ export const Bolso: React.FC = () => {
   }, [versao]);
 
   const r = useMemo(() => {
-    const contas = resumirContas(movs.filter(m => { const mes = (m.data || '').slice(0, 7); return mes >= periodo.de && mes <= periodo.ate; })).filter(c => c.familia === 'FUNCIONAMENTO');
+    const todasContas = resumirContas(movs.filter(m => { const mes = (m.data || '').slice(0, 7); return mes >= periodo.de && mes <= periodo.ate; }));
+    const contas = todasContas.filter(c => c.familia === 'FUNCIONAMENTO');
+    const porTipo = totaisPorFamilia(todasContas, ['FUNCIONAMENTO', 'RANCHO', 'SOBRAS', 'OUTROS']);
     const recebida = (s?: string | null) => !s || classificarSituacao(s).codigo === 'PROCESSADA';
     const docs = base?.docs ?? [];
     const cx = caixaDosDocumentos(docs as any, periodo, recebida);
@@ -48,12 +50,12 @@ export const Bolso: React.FC = () => {
     const adiant = listaAdiantamentos(docs.filter(d => !d.pendencia?.trim()) as any, base?.baixas as any ?? [], base?.invoices as any ?? [], base?.devolucoes as any ?? []).reduce((s, l) => s + Math.max(0, l.saldo), 0);
     const abertas = (base?.invoices ?? []).filter(i => !i.isCanceled && (i.saldoAPagar ?? 0) > 0.005);
     const vencido = abertas.filter(i => i.dueDate && i.dueDate < hoje && !i.contestada).reduce((s, i) => s + (i.saldoAPagar ?? 0), 0);
-    return calcularBolso({
+    return { porTipo, ...calcularBolso({
       cotaBNIC: gastos.totais.cotaBNIC, inadimplencia: gastos.totais.inadimplencia + inadimplenciaTC,
       consumoBase: utilidades.reduce((s, u) => s + u.valor, 0), estouro: gastos.totais.estouro,
       contasFuncionamento: contas, caixa: { entrou: cx.entrou, empenhado, repassado: cx.repassado },
       adiantamentos: adiant, creditosAcerto: creditos, aReceber: { total: abertas.reduce((s, i) => s + (i.saldoAPagar ?? 0), 0), vencido },
-    }, marcados);
+    }, marcados) };
   }, [movs, periodo, base, gastos, utilidades, inadimplenciaTC, creditos, marcados, hoje]);
 
   const alternar = (id: IdItemBolso) => setMarcados(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -70,6 +72,7 @@ export const Bolso: React.FC = () => {
           { titulo: 'Composição do custo suportado', head: ['Item', 'Computado', 'Valor'], body: r.itens.map(i => [i.rotulo, marcados.has(i.id) ? 'Sim' : 'Não', brl(i.valor)]), total: ['Total do custo suportado', '', brl(r.totalBolso)], direita: [2] },
           { titulo: 'Caixa da conta 901.16 no período', head: ['Linha', 'Valor'], body: [['Entrou (ALTCRED processadas)', brl(r.caixa.entrou)], ['Empenhado (NE)', brl(r.caixa.empenhado)], ['Repassado a outras UG', brl(r.caixa.repassado)]], total: ['Resultado de caixa', brl(r.caixa.resultado)], direita: [1] },
           { titulo: 'Devido às OM e a receber', head: ['Linha', 'Valor'], body: [['Adiantamentos com saldo', brl(r.devido.adiantamentos)], ['Créditos de acerto das OM', brl(r.devido.creditosAcerto)], ['Faturas em aberto', brl(r.aReceber.total)], ['  das quais vencidas', brl(r.aReceber.vencido)]], total: ['Caixa livre (resultado − devido às OM)', brl(r.caixaLivre)], direita: [1] },
+          { titulo: 'Contas controladas fora do 901.16', head: ['Tipo', 'Contas', 'Entrou', 'Gasto', 'Saldo'], body: r.porTipo.map(t => [ROTULO_FAMILIA[t.familia as keyof typeof ROTULO_FAMILIA], String(t.contas), brl(t.entrou), brl(t.gasto), brl(t.saldo)]), direita: [1, 2, 3, 4] },
           ...(r.funcionamento.length ? [{ titulo: 'Funcionamento por conta (PI com FC)', head: ['Conta', 'Entrou', 'Gasto', 'Sem recurso'], body: r.funcionamento.map(f => [f.chave, brl(f.entrou), brl(f.gasto), brl(f.semRecurso)]), direita: [1, 2, 3] }] : []),
         ],
         rodape: 'Os itens do custo podem se sobrepor; selecione apenas o que deve compor o total.',
@@ -118,6 +121,15 @@ export const Bolso: React.FC = () => {
           ))}
           <tr className="border-t-2 border-slate-300"><td /><td className="py-2 font-bold">Total do custo suportado</td><td data-testid="total-bolso" className="py-2 text-right font-bold tabular-nums whitespace-nowrap">{brl(r.totalBolso)}</td></tr>
         </tbody></table>
+      </Secao>
+
+      <Secao titulo="Contas controladas fora do 901.16" subtitulo="Funcionamento, rancho e sobras lícitas: entrou por ALTCRED × gasto (NE e repasses) no período. Ainda não compõem o custo suportado." id="tipos-bolso">
+        <table className="w-full text-sm">
+          <thead><tr className="text-xs text-slate-500 text-left"><th>Tipo</th><th className="text-right">Contas</th><th className="text-right">Entrou</th><th className="text-right">Gasto</th><th className="text-right">Saldo</th></tr></thead>
+          <tbody>{r.porTipo.map(t => (
+            <tr key={t.familia} className="border-t border-slate-100"><td className="py-1.5 font-medium">{ROTULO_FAMILIA[t.familia as keyof typeof ROTULO_FAMILIA]}</td><td className="text-right">{t.contas}</td><td className="text-right tabular-nums">{brl(t.entrou)}</td><td className="text-right tabular-nums">{brl(t.gasto)}</td><td className={`text-right tabular-nums font-semibold ${t.saldo < 0 ? 'text-red-700' : ''}`}>{brl(t.saldo)}</td></tr>
+          ))}</tbody>
+        </table>
       </Secao>
 
       <div className="grid lg:grid-cols-2 gap-4">

@@ -78,3 +78,12 @@ export function caixaDosDocumentos(
   }
   return { entrou: r2(entrou), repassado: r2(repassado) };
 }
+
+/** Contas controladas à parte do 901.16 (funcionamento, rancho e sobras lícitas): total por tipo, para acompanhar entrou × gasto × saldo. */
+export function totaisPorFamilia(contas: Pick<ResumoConta, 'familia' | 'entrou' | 'repassado' | 'empenhado'>[], familias: string[]) {
+  return familias.map(f => {
+    const cs = contas.filter(c => c.familia === f);
+    const entrou = r2(cs.reduce((s, c) => s + c.entrou, 0)), gasto = r2(cs.reduce((s, c) => s + c.repassado + c.empenhado, 0));
+    return { familia: f, contas: cs.length, entrou, gasto, saldo: r2(entrou - gasto) };
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularBolso, caixaDosDocumentos } from '../utils/bolso';
+import { calcularBolso, caixaDosDocumentos, totaisPorFamilia } from '../utils/bolso';
 
 const base = {
   cotaBNIC: 1000, inadimplencia: 200, consumoBase: 300, estouro: 50,
@@ -39,5 +39,15 @@ describe('caixa do 901.16 pelos documentos', () => {
       d({ documentType: 'GRU' }), d({ pendencia: 'conferir' }), d({ situacaoSiplad: 'Não processada' }), d({ date: '2026-05-01' }),
     ], { de: '2026-01', ate: '2026-03' }, rec);
     expect(r).toEqual({ entrou: 175, repassado: 40 });
+  });
+});
+
+describe('contas por tipo', () => {
+  it('soma entrou, gasto e saldo por tipo', () => {
+    const r = totaisPorFamilia([
+      { familia: 'RANCHO', entrou: 100, repassado: 0, empenhado: 30 }, { familia: 'RANCHO', entrou: 50, repassado: 10, empenhado: 20 },
+      { familia: 'SOBRAS', entrou: 0, repassado: 0, empenhado: 5 },
+    ], ['RANCHO', 'SOBRAS', 'FUNCIONAMENTO']);
+    expect(r).toEqual([{ familia: 'RANCHO', contas: 2, entrou: 150, gasto: 60, saldo: 90 }, { familia: 'SOBRAS', contas: 1, entrou: 0, gasto: 5, saldo: -5 }, { familia: 'FUNCIONAMENTO', contas: 0, entrou: 0, gasto: 0, saldo: 0 }]);
   });
 });
