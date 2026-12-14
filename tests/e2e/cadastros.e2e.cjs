@@ -3118,6 +3118,21 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByRole('button', { name: /Gravar 0 movimento/ }).isDisabled(), 'repetir o arquivo não oferece gravar de novo');
   });
 
+  await cenario('Outras fontes de recurso: conta fora do controle (não é da BNIC) some das somas e pode voltar', [], async (page, db) => {
+    db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true }, { chave: 'P.3DR.RI', familia: 'OUTROS', descricao: 'PERIODO DE DOCAGEM DE ROTINA', ativo: false });
+    const mov = (n, nat, chave, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: chave, pi: 'X', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
+    db.movimentos_fonte.push(mov('B4D0.2026.AC.1', 'ENTRADA', 'B.4D0.FC', 1000), mov('740015000012026NE000679', 'EMPENHO', 'P.3DR.RI', 5875769.94));
+    await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
+    await page.getByRole('tab', { name: 'Outras fontes de recurso' }).click();
+    await page.getByRole('heading', { name: 'Outras fontes de recurso' }).waitFor();
+    await page.getByText('Contas fora do controle (1)').waitFor();
+    ok(!(await page.getByRole('table').first().innerText()).includes('P.3DR.RI'), 'a conta fora do controle não aparece na lista de contas');
+    await page.getByRole('button', { name: 'Mostrar contas' }).click();
+    await page.getByLabel('Voltar ao controle P.3DR.RI').click();
+    await page.getByText('Contas fora do controle', { exact: false }).waitFor({ state: 'detached' });
+    ok((await page.getByRole('table').first().innerText()).includes('P.3DR.RI'), 'voltando ao controle a conta aparece de novo');
+  });
+
   await cenario('Outras fontes de recurso: ALTCRED já lançada em Créditos recebidos fica com alerta e fora das somas', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true });
     const mov = (n, nat, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: 'B.4D0.FC', pi: 'B4D0FC402DD', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });

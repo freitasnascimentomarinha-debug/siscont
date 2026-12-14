@@ -41,9 +41,16 @@ export async function listarMovimentos(): Promise<MovGravado[]> {
 }
 
 /** Cria as contas que faltam (com a descrição do PI, se veio) e grava só os movimentos novos (a chave nº + natureza + conta evita duplicar). */
-export async function gravarMovimentos(movs: MovFonte[], usuario: string): Promise<{ novos: number; jaExistiam: number; contasNovas: number }> {
-  if (!movs.length) return { novos: 0, jaExistiam: 0, contasNovas: 0 };
-  const existentes = new Set((await listarFontes()).map(f => f.chave));
+export async function gravarMovimentos(movs: MovFonte[], usuario: string): Promise<{ novos: number; jaExistiam: number; contasNovas: number; foraDoControle: number }> {
+  if (!movs.length) return { novos: 0, jaExistiam: 0, contasNovas: 0, foraDoControle: 0 };
+  const cadastradas = await listarFontes();
+  // conta fora do controle (não é da BNIC) não recebe movimento novo
+  const fora = new Set(cadastradas.filter(f => !f.ativo).map(f => f.chave));
+  const totalAntes = movs.length;
+  movs = movs.filter(m => !fora.has(m.fonteChave));
+  const foraDoControle = totalAntes - movs.length;
+  if (!movs.length) return { novos: 0, jaExistiam: 0, contasNovas: 0, foraDoControle };
+  const existentes = new Set(cadastradas.map(f => f.chave));
   const novasContas = new Map<string, { chave: string; familia: FamiliaFonte; descricao: string | null }>();
   for (const m of movs) if (!existentes.has(m.fonteChave) && !novasContas.has(m.fonteChave)) novasContas.set(m.fonteChave, { chave: m.fonteChave, familia: m.familia, descricao: m.descricaoPi || null });
   if (novasContas.size) { const { error } = await supabase.from('fontes_recurso').insert([...novasContas.values()]); checar(error); }
@@ -62,7 +69,7 @@ export async function gravarMovimentos(movs: MovFonte[], usuario: string): Promi
     })));
     checar(error);
   }
-  return { novos: novos.length, jaExistiam: movs.length - novos.length, contasNovas: novasContas.size };
+  return { novos: novos.length, jaExistiam: movs.length - novos.length, contasNovas: novasContas.size, foraDoControle };
 }
 
 export async function excluirMovimento(id: string) {

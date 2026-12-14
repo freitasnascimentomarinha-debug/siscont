@@ -50,7 +50,9 @@ export const FontesRecurso: React.FC = () => {
 
   const familiaDe = useMemo(() => new Map(fontes.map(f => [f.chave, f.familia])), [fontes]);
   const anos = useMemo(() => [...new Set(movs.map(m => (m.data || '').slice(0, 4)).filter(Boolean))].sort().reverse(), [movs]);
-  const doAno = useMemo(() => movs.filter(m => ano === 'todos' || (m.data || '').startsWith(ano)).map(m => ({ ...m, familia: familiaDe.get(m.fonteChave) ?? m.familia })), [movs, ano, familiaDe]);
+  const foraDeControle = useMemo(() => new Set(fontes.filter(f => !f.ativo).map(f => f.chave)), [fontes]);
+  const [verFora, setVerFora] = useState(false);
+  const doAno = useMemo(() => movs.filter(m => (ano === 'todos' || (m.data || '').startsWith(ano)) && !foraDeControle.has(m.fonteChave)).map(m => ({ ...m, familia: familiaDe.get(m.fonteChave) ?? m.familia })), [movs, ano, familiaDe, foraDeControle]);
   const { validos: doAnoValidos, duplicadas } = useMemo(() => separarDuplicadas(doAno, numeros), [doAno, numeros]);
   const ehDuplicada = useMemo(() => new Set(duplicadas.map(d => d.id)), [duplicadas]);
   const contas = useMemo(() => resumirContas(doAnoValidos).filter(c => filtroFamilia === 'todas' || c.familia === filtroFamilia), [doAno, filtroFamilia]);
@@ -93,14 +95,17 @@ export const FontesRecurso: React.FC = () => {
   };
 
   const gravados = useMemo(() => new Set(movs.map(chaveMov)), [movs]);
-  const duplicadasDaPrevia = useMemo(() => separarDuplicadas(previa?.movs || [], numeros).duplicadas, [previa, numeros]);
-  const novosDaPrevia = useMemo(() => (previa?.movs || []).filter(m => !gravados.has(chaveMov(m))), [previa, gravados]);
+  // contas fora do controle (não são da BNIC) não são oferecidas na prévia nem gravadas
+  const previaMovs = useMemo(() => (previa?.movs || []).filter(m => !foraDeControle.has(m.fonteChave)), [previa, foraDeControle]);
+  const ignoradosDaPrevia = (previa?.movs.length || 0) - previaMovs.length;
+  const duplicadasDaPrevia = useMemo(() => separarDuplicadas(previaMovs, numeros).duplicadas, [previa, numeros]);
+  const novosDaPrevia = useMemo(() => previaMovs.filter(m => !gravados.has(chaveMov(m))), [previaMovs, gravados]);
   const gravar = async () => {
     if (!previa) return;
     setGravando(true);
     try {
-      const r = await gravarMovimentos(previa.movs, user?.name || user?.email || '');
-      notify.success(`${r.novos} movimento(s) gravado(s)${r.jaExistiam ? `, ${r.jaExistiam} já existiam` : ''}${r.contasNovas ? `; ${r.contasNovas} conta(s) nova(s)` : ''}.`);
+      const r = await gravarMovimentos(previaMovs, user?.name || user?.email || '');
+      notify.success(`${r.novos} movimento(s) gravado(s)${r.jaExistiam ? `, ${r.jaExistiam} já existiam` : ''}${r.contasNovas ? `; ${r.contasNovas} conta(s) nova(s)` : ''}${r.foraDoControle ? `; ${r.foraDoControle} de conta(s) fora do controle (ignorados)` : ''}.`);
       setPrevia(null); await carregar();
     } catch (e: any) { notify.error(e.message || 'Não foi possível gravar.'); }
     finally { setGravando(false); }
@@ -108,18 +113,24 @@ export const FontesRecurso: React.FC = () => {
 
   const porContaPrevia = useMemo(() => {
     const m = new Map<string, { chave: string; familia: FamiliaFonte; entradas: number; repasses: number; empenhos: number; novos: number; todos: number }>();
-    (previa?.movs || []).forEach(x => {
+    previaMovs.forEach(x => {
       const c = m.get(x.fonteChave) ?? { chave: x.fonteChave, familia: x.familia, entradas: 0, repasses: 0, empenhos: 0, novos: 0, todos: 0 };
       if (x.natureza === 'ENTRADA') c.entradas += x.valor; else if (x.natureza === 'SAIDA') c.repasses += x.valor; else c.empenhos += x.valor;
       c.todos++; if (!gravados.has(chaveMov(x))) c.novos++;
       m.set(x.fonteChave, c);
     });
     return [...m.values()].sort((a, b) => b.entradas + b.empenhos - (a.entradas + a.empenhos));
-  }, [previa, gravados]);
+  }, [previaMovs, gravados]);
 
   const salvarDescricao = async (f: FonteRecurso, texto: string) => {
     if ((f.descricao || '') === texto.trim()) return;
     try { await salvarFonte({ chave: f.chave, descricao: texto }); setFontes(fs => fs.map(x => x.chave === f.chave ? { ...x, descricao: texto.trim() || null } : x)); }
+    catch (e: any) { notify.error(e.message || 'Não foi possível salvar.'); }
+  };
+
+  const alternarControle = async (chave: string, ativo: boolean) => {
+    const f = fontes.find(x => x.chave === chave); if (!f) return;
+    try { await salvarFonte({ chave, descricao: f.descricao, ativo }); setFontes(fs => fs.map(x => x.chave === chave ? { ...x, ativo } : x)); notify.success(ativo ? `${chave} voltou ao controle.` : `${chave} saiu do controle (não é da BNIC).`); }
     catch (e: any) { notify.error(e.message || 'Não foi possível salvar.'); }
   };
 
@@ -156,6 +167,7 @@ export const FontesRecurso: React.FC = () => {
           {previa && (
             <div className="mt-4 space-y-3" data-testid="previa-fontes">
               {previa.avisos.map((a, i) => <p key={i} className="text-sm text-slate-600">{a}</p>)}
+              {ignoradosDaPrevia > 0 && <p className="text-sm text-slate-600" data-testid="aviso-previa-fora">{ignoradosDaPrevia} movimento(s) de contas fora do controle (não são da BNIC) foram ignorados.</p>}
               {duplicadasDaPrevia.length > 0 && <p className="text-sm text-amber-800" data-testid="aviso-previa-duplicadas">{duplicadasDaPrevia.length} ALTCRED deste arquivo já estão em Créditos recebidos ({duplicadasDaPrevia.map(d => d.numero).join(', ')}): serão gravadas com alerta e ficam fora das somas.</p>}
               {!porContaPrevia.length ? <Vazio>Nada para importar deste arquivo.</Vazio> : (
                 <div className="overflow-x-auto">
@@ -218,6 +230,7 @@ export const FontesRecurso: React.FC = () => {
                     </tr>
                     {abertaAgora && (
                       <tr><td></td><td colSpan={6} className="pb-3">
+                        {podeEditar && <button type="button" className="text-xs text-amber-800 underline mb-2" onClick={() => alternarControle(c.chave, false)}>Tirar do controle (não é da BNIC)</button>}
                         <p className="text-xs font-semibold text-slate-500 mt-1 mb-1">Por mês</p>
                         <table className="text-xs mb-3"><thead><tr className="text-slate-500"><th className="pr-4 text-left">Mês</th><th className="pr-4 text-right">Entrou</th><th className="pr-4 text-right">Saiu</th></tr></thead>
                           <tbody>{Object.entries(c.porMes).sort(([a], [b]) => a.localeCompare(b)).map(([mes, v]) => <tr key={mes}><td className="pr-4">{mesBR(mes)}</td><td className="pr-4 text-right tabular-nums">{v.entrou ? brl(v.entrou) : '—'}</td><td className="pr-4 text-right tabular-nums">{v.saiu ? brl(v.saiu) : '—'}</td></tr>)}</tbody></table>
@@ -240,6 +253,15 @@ export const FontesRecurso: React.FC = () => {
           </div>
         )}
       </Secao>
+
+      {foraDeControle.size > 0 && (
+        <Secao titulo={`Contas fora do controle (${foraDeControle.size})`} subtitulo="Programas de terceiros que a UG da BNIC só executa (empenha). Não entram em nenhuma soma nem na importação." id="fora-controle">
+          <button type="button" className="text-xs underline text-slate-600" onClick={() => setVerFora(v => !v)}>{verFora ? 'Ocultar' : 'Mostrar'} contas</button>
+          {verFora && <ul className="mt-2 text-sm divide-y divide-slate-100">{fontes.filter(f => !f.ativo).map(f => (
+            <li key={f.chave} className="py-1 flex items-center gap-3"><span className="font-mono text-xs">{f.chave}</span><span className="text-slate-500 truncate">{f.descricao}</span>
+              {podeEditar && <button type="button" className="ml-auto text-xs underline" aria-label={`Voltar ao controle ${f.chave}`} onClick={() => alternarControle(f.chave, true)}>Voltar ao controle</button>}</li>))}</ul>}
+        </Secao>
+      )}
     </div>
   );
 };

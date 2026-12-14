@@ -30,7 +30,7 @@ export const Bolso: React.FC = () => {
   useEffect(() => {
     let vivo = true;
     setAvisoFontes('');
-    listarFontes().then(async f => { const fam = new Map(f.map(x => [x.chave, x.familia])); return (await listarMovimentos()).map(m => ({ ...m, familia: fam.get(m.fonteChave) ?? m.familia })); }).then(m => { if (vivo) setMovs(m); })
+    listarFontes().then(async f => { const fam = new Map(f.map(x => [x.chave, x.familia])); const fora = new Set(f.filter(x => !x.ativo).map(x => x.chave)); return (await listarMovimentos()).filter(m => !fora.has(m.fonteChave)).map(m => ({ ...m, familia: fam.get(m.fonteChave) ?? m.familia })); }).then(m => { if (vivo) setMovs(m); })
       .catch(e => { if (vivo) { setMovs([]); setAvisoFontes(e?.message || 'Não foi possível ler as outras fontes de recurso.'); } });
     numerosEmCreditos().then(n => { if (vivo) setNumeros(n); }).catch(() => { if (vivo) setNumeros(new Set()); });
     return () => { vivo = false; };
