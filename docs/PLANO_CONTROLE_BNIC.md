@@ -57,6 +57,14 @@ Regras que decorrem disso:
 - Os relatórios têm sempre dois blocos: **901.16** e **Outros PI** (por PI), e um quadro-resumo que mostra a ligação entre eles.
 - A separação vale nas entradas (ALTCRED) e nas saídas (empenho precisa dizer em qual conta saiu: o PI/ND). Sem a fonte informada, o empenho fica em "sem fonte" até ser classificado, e o sistema assume 901.16 só se você mandar.
 
+## 2-D. GRU fica fora das contas (decisão do usuário)
+
+A GRU **não é recurso que entra de fato** no caixa da BNIC (o usuário ainda vai explicar como é o recebimento). Portanto:
+- Não soma no 901.16 nem em nenhum outro PI; não entra em "resultado de caixa" nem em "custo líquido".
+- Segue como hoje: registrada à parte (página Extra-Marinha), sem criar saldo.
+- No Razão da BNIC aparece só como quadro **informativo** ("GRU recebidas, fora do caixa"), para não se perder.
+- Pergunta aberta: como a GRU chega à BNIC (pagamento direto ao Tesouro? vira crédito depois? paga fatura?) — decidir quando o usuário explicar.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
