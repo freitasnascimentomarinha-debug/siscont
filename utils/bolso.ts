@@ -93,30 +93,35 @@ export function totaisPorFamilia(contas: Pick<ResumoConta, 'familia' | 'entrou' 
   });
 }
 
-export interface LinhaConta { origem: string; entrou: number; repassado: number; empenhado: number; resultado: number }
+export type SituacaoConta = 'FECHADA' | 'SOBRA' | 'CREDITO_MENOR' | 'SEM_CREDITO';
+export interface LinhaConta { chave: string; familia: string; entrou: number; repassado: number; empenhado: number; saldo: number; situacao: SituacaoConta }
 /**
- * Como a BNIC paga as contas: cada NE é paga com o recurso da sua própria conta (o 901.16 com o que as OM mandaram; as demais com a ALTCRED da conta).
- * Resultado da conta = entrou − repassado − empenhado: negativo é o que faltou (a BNIC cobriu); positivo, o que sobrou.
- * Conta com empenho e SEM entrada registrada (recurso que pode ter vindo por NC/TED, ainda não importado) fica à parte, fora das somas.
- * Repasse a outra UG não é gasto da BNIC: aparece como coluna, mas não entra em "gastou".
+ * Crédito por conta. Empenho só existe contra crédito disponível, então crédito − empenhado nunca é negativo de verdade:
+ * se aparece negativo, é crédito que chegou por outro meio (dotação inicial, NC) e ainda não foi importado.
+ *  saldo de crédito = crédito recebido − repassado − empenhado
+ *  SEM_CREDITO   conta com empenho e nenhum crédito registrado
+ *  CREDITO_MENOR crédito registrado menor que o empenhado (falta registrar parte do crédito)
+ * Nada disso é "gasto do bolso da BNIC": é crédito não registrado. O 901.16 entra como a primeira conta (o que as OM mandaram).
+ * Repasse a outra UG não é gasto.
  */
 export function quadroContas(
   c901: { entrou: number; repassado: number; empenhado: number },
   contas: { chave: string; familia: string; entrou: number; repassado: number; empenhado: number }[],
-  rotulo: (familia: string) => string,
 ) {
-  const linha = (origem: string, entrou: number, repassado: number, empenhado: number): LinhaConta =>
-    ({ origem, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), resultado: r2(entrou - repassado - empenhado) });
-  const outras = contas.filter(c => c.familia !== 'R90116');
-  const comEntrada = outras.filter(c => c.entrou > 0.005);
-  const semEntrada = outras.filter(c => c.entrou <= 0.005 && c.empenhado > 0.005).map(c => ({ chave: c.chave, familia: c.familia, empenhado: r2(c.empenhado) })).sort((a, b) => b.empenhado - a.empenhado);
-  const porTipo = new Map<string, { entrou: number; repassado: number; empenhado: number }>();
-  for (const c of comEntrada) { const t = porTipo.get(c.familia) ?? { entrou: 0, repassado: 0, empenhado: 0 }; t.entrou += c.entrou; t.repassado += c.repassado; t.empenhado += c.empenhado; porTipo.set(c.familia, t); }
-  const linhas = [linha('901.16 (o que as OM mandaram)', c901.entrou, c901.repassado, c901.empenhado), ...[...porTipo.entries()].map(([f, t]) => linha(rotulo(f), t.entrou, t.repassado, t.empenhado))];
-  const soma = (k: 'entrou' | 'repassado' | 'empenhado') => r2(linhas.reduce((a, l) => a + l[k], 0));
+  const linha = (chave: string, familia: string, entrou: number, repassado: number, empenhado: number): LinhaConta => {
+    const saldo = r2(entrou - repassado - empenhado);
+    const situacao: SituacaoConta = entrou <= 0.005 && empenhado > 0.005 ? 'SEM_CREDITO' : saldo < -0.005 ? 'CREDITO_MENOR' : saldo > 0.005 ? 'SOBRA' : 'FECHADA';
+    return { chave, familia, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), saldo, situacao };
+  };
+  const outras = contas.filter(c => c.familia !== 'R90116' && (c.entrou > 0.005 || c.empenhado > 0.005 || c.repassado > 0.005))
+    .map(c => linha(c.chave, c.familia, c.entrou, c.repassado, c.empenhado)).sort((a, b) => b.empenhado - a.empenhado);
+  const linhas = [linha('901.16', 'R90116', c901.entrou, c901.repassado, c901.empenhado), ...outras];
+  const soma = (k: 'entrou' | 'repassado' | 'empenhado') => r2(linhas.reduce((t, l) => t + l[k], 0));
   return {
-    linhas, gastou: soma('empenhado'), entrou: soma('entrou'), repassado: soma('repassado'),
-    faltou: r2(linhas.reduce((a, l) => a + Math.max(0, -l.resultado), 0)), sobrou: r2(linhas.reduce((a, l) => a + Math.max(0, l.resultado), 0)),
-    semEntrada, semEntradaTotal: r2(semEntrada.reduce((a, c) => a + c.empenhado, 0)),
+    linhas, entrou: soma('entrou'), repassado: soma('repassado'), empenhado: soma('empenhado'),
+    /** crédito registrado e ainda não empenhado */
+    saldoCredito: r2(linhas.reduce((t, l) => t + Math.max(0, l.saldo), 0)),
+    /** empenho sem crédito registrado (contas sem crédito + o que passou do crédito registrado) */
+    semCredito: r2(linhas.reduce((t, l) => t + Math.max(0, -l.saldo), 0)),
   };
 }

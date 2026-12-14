@@ -51,12 +51,12 @@ describe('contas por tipo', () => {
   });
 });
 
-describe('como a BNIC paga as contas', () => {
+describe('crédito por conta', () => {
   const c = (chave: string, familia: string, entrou: number, empenhado: number, repassado = 0) => ({ chave, familia, entrou, empenhado, repassado });
-  it('resultado por conta; faltou soma só as negativas; repasse não é gasto', () => {
-    const q = quadroContas({ entrou: 1000, repassado: 100, empenhado: 600 }, [c('B.4D0.FC', 'FUNCIONAMENTO', 100, 150), c('G.471.FC', 'FUNCIONAMENTO', 0, 40), c('B.441.01', 'RANCHO', 500, 450), c('X', 'R90116', 9, 9)], x => x);
-    expect(q.linhas.map(l => [l.origem, l.entrou, l.empenhado, l.resultado])).toEqual([['901.16 (o que as OM mandaram)', 1000, 600, 300], ['FUNCIONAMENTO', 100, 150, -50], ['RANCHO', 500, 450, 50]]);
-    expect(q).toMatchObject({ gastou: 1200, entrou: 1600, repassado: 100, faltou: 50, sobrou: 350 });
-    expect(q.semEntrada).toEqual([{ chave: 'G.471.FC', familia: 'FUNCIONAMENTO', empenhado: 40 }]);
+  it('saldo de crédito por conta; sem crédito e crédito menor aparecem como crédito não registrado, nunca como gasto', () => {
+    const q = quadroContas({ entrou: 1000, repassado: 100, empenhado: 600 }, [c('B.4D0.FC', 'FUNCIONAMENTO', 100, 150), c('G.471.FC', 'FUNCIONAMENTO', 0, 40), c('B.441.01', 'RANCHO', 500, 500), c('Z', 'SOBRAS', 10, 4), c('X', 'R90116', 9, 9)]);
+    expect(q.linhas.map(l => [l.chave, l.saldo, l.situacao])).toEqual([
+      ['901.16', 300, 'SOBRA'], ['B.441.01', 0, 'FECHADA'], ['B.4D0.FC', -50, 'CREDITO_MENOR'], ['G.471.FC', -40, 'SEM_CREDITO'], ['Z', 6, 'SOBRA']]);
+    expect(q).toMatchObject({ entrou: 1610, repassado: 100, empenhado: 1294, saldoCredito: 306, semCredito: 90 });
   });
 });
