@@ -268,3 +268,5 @@ As NE de P.3DR.RI, P.3DR.HU, P.3X4.HU, P.3X4.RI, P.3X2.TK, M.120.AC, P.4CC.EB, P
 Segunda leva (059): M.119.AC, P.3MG.NE, P.3X2.TO, E.4A2.DP, K.412.DP, S.456.03, S.409.RN, K.407.01, K.407.02, U.3Y0.MG e R.901.13 (11 contas, ≈ R$ 0,45 mi) também saem do controle. **G.471.FC** (energia da Light e água da Águas do Rio para o CNIC, R$ 1,2 mi, sem ALTCRED de entrada) é da BNIC e fica; o crédito dela provavelmente é dotação inicial, a confirmar pelo relatório de execução orçamentária por PI. Pendente: G.484.FC/G.484.MN (SECNSNQ).
 
 Terceira leva (060): a SECNSNQ é OM apoiada, então G.484.FC e G.484.MN saem do controle. Em aberto: E.4A2.DV ("Despesas variadas - SECNSNQ", com ALTCRED de entrada de R$ 581 mil e R$ 0,81 mi empenhados) e as obras/armários da SECNSNQ em U.499.DV.
+
+Quarta leva (061): E.4A2.DV e U.499.DV também saem do controle (despesas da SECNSNQ, OM apoiada). Ficam no controle: 901.16, Funcionamento (B.4D0.FC, G.424.FC, G.471.FC), Manutenção (G.424.MN), Rancho (B.441.01), Sobras (Z.4C3.SL) e as contas B.441.MR, B.440.AA, Y.167.OP/MT, B.417.01/03, B.403.01/05, B.422.02, Y.3Z1.01.
