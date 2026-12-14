@@ -248,3 +248,6 @@ Gravados no banco a partir dos 2 PDFs do SIPLAD e da planilha 00121 do Tesouro G
 - 985 empenhos (R$ 57.785.399,87) das NE fora do 901.16 (a NE 740015000012026NE001204, R$ 1.582,50, veio com o PI "'-8" e ficou de fora);
 - 29 repasses do 901.16 como Saída em Créditos recebidos (R$ 7.972.479,21) e 2 documentos já existentes (R.2026.AC.03410 e .03411, R$ 1.182,01) reclassificados de Outros para Saída; total de saídas do 901.16: 30 documentos, R$ 7.975.876,13.
 Correção no leitor da planilha: a data da NE vem em células mescladas (só a 1ª linha do grupo traz a data); agora vale a data acima.
+
+### Tipo Manutenção (MN) (script 057)
+Contas com "MN" no PI (G.424.MN, G.484.MN) ficam no tipo próprio **Manutenção (MN)**, à parte do Funcionamento (FC), e não entram no custo suportado até o usuário decidir juntar.

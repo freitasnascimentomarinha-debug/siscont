@@ -42,7 +42,7 @@ export const Bolso: React.FC = () => {
   const r = useMemo(() => {
     const todasContas = resumirContas(movs.filter(m => { const mes = (m.data || '').slice(0, 7); return mes >= periodo.de && mes <= periodo.ate; }));
     const contas = todasContas.filter(c => c.familia === 'FUNCIONAMENTO');
-    const porTipo = totaisPorFamilia(todasContas, ['FUNCIONAMENTO', 'RANCHO', 'SOBRAS', 'OUTROS']);
+    const porTipo = totaisPorFamilia(todasContas, ['FUNCIONAMENTO', 'MANUTENCAO', 'RANCHO', 'SOBRAS', 'OUTROS']);
     const recebida = (s?: string | null) => !s || classificarSituacao(s).codigo === 'PROCESSADA';
     const docs = base?.docs ?? [];
     const cx = caixaDosDocumentos(docs as any, periodo, recebida);

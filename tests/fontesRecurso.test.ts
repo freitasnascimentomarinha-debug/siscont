@@ -121,6 +121,8 @@ describe('rancho e sobras lícitas', () => {
     expect(_fam('Z4C3SLNZ1B4')).toBe('SOBRAS');
     expect(_fam('B4D0FC402DD')).toBe('FUNCIONAMENTO');
     expect(_fam('B441MRM02DD')).toBe('OUTROS');
+    expect(_fam('G424MNN01B4')).toBe('MANUTENCAO');
+    expect(_fam('G484MND01B4')).toBe('MANUTENCAO');
     expect(_fam('R90116001B4')).toBe('R90116');
   });
 });
