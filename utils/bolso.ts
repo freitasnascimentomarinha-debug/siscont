@@ -1,8 +1,8 @@
 /**
- * "O que sai do bolso da BNIC" (funções puras).
+ * "O que custo suportado da BNIC" (funções puras).
  *
  * O dinheiro é um só (conta 901.16) e a fatura é só o controle de quem pagou e quem deve. Por isso o quadro tem quatro blocos,
- * cada um com a sua pergunta, e o total "sai do bolso" soma só os itens que o usuário deixa marcados (podem se sobrepor):
+ * cada um com a sua pergunta, e o total "custo suportado" soma só os itens que o usuário deixa marcados (podem se sobrepor):
  *  1. CAIXA 901.16        entrou (ALTCRED processadas) − NE − repasses = resultado de caixa no período
  *  2. DEVIDO ÀS OM        adiantamentos e créditos de acerto ainda não abatidos: dinheiro que já foi gasto, mas é das OM
  *  3. A RECEBER           faturas em aberto (e a parte vencida)

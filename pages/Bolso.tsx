@@ -14,7 +14,7 @@ import { baixarRelatorio } from '../utils/pdfRelatorio';
 import { hojeISO } from '../utils/datas';
 import { notify } from '../utils/notify';
 
-/** "Quanto sai do bolso da BNIC": caixa do 901.16, o que é das OM, o que falta receber e o custo que fica com a base. */
+/** "Custo suportado pela BNIC": caixa do 901.16, o que é das OM, o que falta receber e o custo suportado pela base. */
 export const Bolso: React.FC = () => {
   const hoje = hojeISO();
   const anoAtual = Number(hoje.slice(0, 4));
@@ -63,16 +63,16 @@ export const Bolso: React.FC = () => {
   const pdf = () => {
     try {
       baixarRelatorio({
-        titulo: 'Quanto sai do bolso da BNIC', arquivo: `bolso_bnic_${periodo.de}_${periodo.ate}.pdf`, orientacao: 'p',
+        titulo: 'Custo suportado pela BNIC', arquivo: `bolso_bnic_${periodo.de}_${periodo.ate}.pdf`, orientacao: 'p',
         linhas: [`Período: ${rotuloPeriodo}`, `Exercício da taxa: ${ano}`],
-        cartoes: [['Sai do bolso (itens marcados)', brl(r.totalBolso)], ['Resultado de caixa 901.16', brl(r.caixa.resultado)], ['Devido às OM', brl(r.devido.total)], ['A receber', brl(r.aReceber.total)]],
+        cartoes: [['Custo suportado (itens selecionados)', brl(r.totalBolso)], ['Resultado de caixa 901.16', brl(r.caixa.resultado)], ['Devido às OM', brl(r.devido.total)], ['A receber', brl(r.aReceber.total)]],
         tabelas: [
-          { titulo: 'Custo que fica com a BNIC', head: ['Item', 'Conta no total', 'Valor'], body: r.itens.map(i => [i.rotulo, marcados.has(i.id) ? 'Sim' : 'Não', brl(i.valor)]), total: ['Total sai do bolso', '', brl(r.totalBolso)], direita: [2] },
+          { titulo: 'Composição do custo suportado', head: ['Item', 'Computado', 'Valor'], body: r.itens.map(i => [i.rotulo, marcados.has(i.id) ? 'Sim' : 'Não', brl(i.valor)]), total: ['Total do custo suportado', '', brl(r.totalBolso)], direita: [2] },
           { titulo: 'Caixa da conta 901.16 no período', head: ['Linha', 'Valor'], body: [['Entrou (ALTCRED processadas)', brl(r.caixa.entrou)], ['Empenhado (NE)', brl(r.caixa.empenhado)], ['Repassado a outras UG', brl(r.caixa.repassado)]], total: ['Resultado de caixa', brl(r.caixa.resultado)], direita: [1] },
           { titulo: 'Devido às OM e a receber', head: ['Linha', 'Valor'], body: [['Adiantamentos com saldo', brl(r.devido.adiantamentos)], ['Créditos de acerto das OM', brl(r.devido.creditosAcerto)], ['Faturas em aberto', brl(r.aReceber.total)], ['  das quais vencidas', brl(r.aReceber.vencido)]], total: ['Caixa livre (resultado − devido às OM)', brl(r.caixaLivre)], direita: [1] },
           ...(r.funcionamento.length ? [{ titulo: 'Funcionamento por conta (PI com FC)', head: ['Conta', 'Entrou', 'Gasto', 'Sem recurso'], body: r.funcionamento.map(f => [f.chave, brl(f.entrou), brl(f.gasto), brl(f.semRecurso)]), direita: [1, 2, 3] }] : []),
         ],
-        rodape: 'Os itens do custo podem se sobrepor; marque apenas o que deve compor o total.',
+        rodape: 'Os itens do custo podem se sobrepor; selecione apenas o que deve compor o total.',
       });
     } catch (e: any) { notify.error(e?.message || 'Não foi possível gerar o PDF.'); }
   };
@@ -81,8 +81,8 @@ export const Bolso: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Quanto sai do bolso da BNIC</h1>
-          <p className="text-slate-500 text-sm max-w-3xl">O dinheiro é um só (conta 901.16); a fatura é o controle de quem pagou e quem deve. Aqui ficam separados o caixa, o que é das OM, o que falta receber e o custo que de fato fica com a base.</p>
+          <h1 className="text-2xl font-bold text-slate-800">Custo suportado pela BNIC</h1>
+          <p className="text-slate-500 text-sm max-w-3xl">O dinheiro é um só (conta 901.16); a fatura é o controle de quem pagou e quem deve. Aqui ficam separados o caixa, o que é das OM, o que falta receber e o custo efetivamente suportado pela base.</p>
         </div>
         <div className="flex items-end gap-2 flex-wrap text-sm">
           <label className="flex flex-col text-xs text-slate-500">Exercício
@@ -101,22 +101,22 @@ export const Bolso: React.FC = () => {
       {carregando && <Vazio>Carregando…</Vazio>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi rotulo="Sai do bolso (itens marcados)" valor={brl(r.totalBolso)} detalhe={rotuloPeriodo} cor="#dc2626" destaque />
+        <Kpi rotulo="Custo suportado (itens selecionados)" valor={brl(r.totalBolso)} detalhe={rotuloPeriodo} cor="#dc2626" destaque />
         <Kpi rotulo="Resultado de caixa 901.16" valor={brl(r.caixa.resultado)} detalhe="entrou − NE − repasses" cor="#0369a1" alerta={r.caixa.resultado < 0} />
         <Kpi rotulo="Devido às OM" valor={brl(r.devido.total)} detalhe="adiantamentos e créditos" cor="#7c3aed" />
         <Kpi rotulo="A receber" valor={brl(r.aReceber.total)} detalhe={`vencido ${brl(r.aReceber.vencido)}`} cor="#d97706" />
       </div>
 
-      <Secao titulo="Custo que fica com a BNIC" subtitulo="Marque o que deve entrar no total; alguns itens podem se sobrepor." id="itens-bolso">
+      <Secao titulo="Composição do custo suportado" subtitulo="Selecione o que deve compor o total; alguns itens podem se sobrepor." id="itens-bolso">
         <table className="w-full text-sm"><tbody>
           {r.itens.map(i => (
             <tr key={i.id} className="border-t border-slate-100">
-              <td className="py-2 pr-2 w-8"><input type="checkbox" aria-label={`Contar ${i.rotulo}`} checked={marcados.has(i.id)} onChange={() => alternar(i.id)} /></td>
+              <td className="py-2 pr-2 w-8"><input type="checkbox" aria-label={`Computar ${i.rotulo}`} checked={marcados.has(i.id)} onChange={() => alternar(i.id)} /></td>
               <td className="py-2"><div className="font-medium text-slate-800">{i.rotulo}</div><div className="text-xs text-slate-500">{i.explicacao}</div></td>
               <td className="py-2 text-right tabular-nums font-semibold whitespace-nowrap">{brl(i.valor)}</td>
             </tr>
           ))}
-          <tr className="border-t-2 border-slate-300"><td /><td className="py-2 font-bold">Total que sai do bolso</td><td data-testid="total-bolso" className="py-2 text-right font-bold tabular-nums whitespace-nowrap">{brl(r.totalBolso)}</td></tr>
+          <tr className="border-t-2 border-slate-300"><td /><td className="py-2 font-bold">Total do custo suportado</td><td data-testid="total-bolso" className="py-2 text-right font-bold tabular-nums whitespace-nowrap">{brl(r.totalBolso)}</td></tr>
         </tbody></table>
       </Secao>
 
