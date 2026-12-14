@@ -155,6 +155,22 @@ Principais destinos das saídas: UG 41000 (4 docs, R$ 5.971.845,35), UG 91010 (R
 
 **Ressalva:** leitura direta do texto do PDF; confirmar pelo importador antes de gravar.
 
+## 2-J. Decisão do usuário: os outros PI são "outra coisa", não funcionamento
+
+`B.441`, `Y.167`, `Z.4C3`, `E.4A2`, `U.499` (e os menores `B.440`, `B.422`, `B.403`, `B.417`, `K.412`) **não são funcionamento**. Ficam em uma terceira família de contas:
+
+| Família | Regra pelo PI | Conta |
+|---|---|---|
+| **901.16** | começa com `R.901.16` | Recursos das OM (já existe) |
+| **Funcionamento** | tem `.FC.` | Uma conta por PI (`B.4D0.FC`, `G.424.FC`, `G.471.FC`) |
+| **Outros (a nomear)** | qualquer outro PI | **Uma conta por PI, com nome dado pelo usuário** (ex.: "B.441 — ..."), sem somar com as demais |
+
+Regras:
+- Cada PI da família "Outros" entra pelo mesmo critério das células (CDC da BNIC = entrada; CDD da BNIC = saída; os dois = remanejamento).
+- Esses valores **nunca** entram no 901.16 nem no funcionamento, e **não entram no "sai do bolso"** enquanto o usuário não disser a que se destinam. Aparecem em quadro próprio ("Outros recursos recebidos, por PI") com entrou, saiu e saldo.
+- Tela de cadastro de fontes com a coluna "Descrição" para o usuário registrar o que é cada PI quando descobrir.
+- Valores já lidos (2026, processadas, fora remanejamento): B.441 R$ 9,27 mi; Y.167 R$ 2,28 mi; Z.4C3 R$ 1,39 mi; U.499 R$ 0,6 mi; E.4A2 R$ 0,58 mi; demais pequenos. Z.4C3 e Y.167 também têm saídas (R$ 701 mil e R$ 118 mil).
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
