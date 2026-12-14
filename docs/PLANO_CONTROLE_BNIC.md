@@ -177,6 +177,20 @@ Regras:
 
 Salvaguarda mantida, de custo baixo: o importador só avisa quando uma saída tem valor igual ao de uma NE do mesmo período, sem vincular nem descontar nada sozinho.
 
+## 2-L. Relatório "Despesas empenhadas" do Tesouro Gerencial (xlsx do usuário, 2026)
+
+Planilha com uma aba por mês (jan a dez/2026), NE com **PI**, **descrição do PI**, favorecido, valor e saldo. As abas repetem as NE com saldo ainda a liquidar; sem repetição são **1.353 NE, R$ 91,63 milhões**. É a fonte do PI de cada empenho (resposta à pergunta 2 do plano).
+
+| Conta | NE | Valor | No SISCONT? |
+|---|---|---|---|
+| 901.16 (`R901…`) | 261 | R$ 33,84 mi | Sim (o Fluxo de caixa tem ~253 NE: só as do 901.16) |
+| **Fora do 901.16** (funcionamento e outros) | **1.092** | **R$ 57,79 mi** | **Não** |
+
+A descrição do PI identifica os "outros" PI: `B441…DD` = alimentação de militares em rancho (361 NE, R$ 11,09 mi); `P3DR…PX` docagem de rotina (R$ 10,95 mi); `P3X4…PX` manutenção do submarino (R$ 7,02 mi); `Y167…PZ` Protamandaré; `M120…GI` atividades complementares; `K412…B4` Diretoria Industrial da Marinha; `E4A2…B4` despesas administrativas das OMSCM apoiadas; `U499…68` tecnologia; `Z4C3…B4` sobras de licitações. Funcionamento: `B4D0…DD` "ODS DGMM" (NE R$ 6,29 mi × entradas R$ 6,275 mi), `G424…B4` "Funcionamento e manutenção - DGMM" (R$ 4,06 mi), `G471…L0` COMOPNAV.
+As NE 1538, 1545 e 1555 (água) aparecem com os PI `B4D0FC402DD`, `G424FCA01B4` e `G471FC101L0`, como no SIAFI.
+
+**Efeito no plano:** o SISCONT passa a importar essa planilha como movimento `EMPENHO` da conta do PI (script 055), preenchendo a descrição da conta com a descrição do PI da planilha. Empenho nunca se soma a repasse (ALTCRED de saída): são lançamentos diferentes.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
@@ -205,3 +219,10 @@ Salvaguarda mantida, de custo baixo: o importador só avisa quando uma saída te
 3. Como tratar um empenho pago com recurso misto.
 
 **Primeiro passo proposto (só leitura, sem mudar nada):** levantar nas ALTCRED já cadastradas todos os PI, PTRES, FR e ND dos créditos recebidos, com valor por mês, e mostrar para você marcar "isso é taxa/serviço de OM" ou "isso é funcionamento". Com isso a Fase 1 sai pronta.
+
+
+## Andamento
+
+**Fase 1 entregue (14/12/2026):** scripts 054 e 055 aplicados; tela *Outras fontes de recurso* (importa o PDF do SIPLAD e o Excel de NE do Tesouro Gerencial, uma conta por PI, nome editável); etiqueta pelas células em *Créditos recebidos*; ALTCRED de outra conta deixa de entrar no 901.16 pelo importador.
+
+**Conferência com os arquivos reais** (parser do sistema): `B.441.01` (rancho) entrou R$ 9.270.889,88 e foi empenhado R$ 9.270.889,79, saldo R$ 0,09; `Y.167.MT` fecha em R$ 0,00; `B.4D0.FC` entrou R$ 6.275.000,00 × empenhado R$ 6.290.000,00. Contas com empenho e **sem entrada por ALTCRED** (docagem `P.3DR`, `P.3X4`, `M.120`, `P.4CC`, `G.471.FC`...) chegam por outro caminho (provável NC/descentralização): a descobrir.

@@ -3,6 +3,7 @@ import { AlertTriangle, FileUp } from 'lucide-react';
 import { Invoice, OM, PaymentAllocation, ReceivedDocument } from '../../types';
 import { proporBaixa } from '../../utils/baixaAssistida';
 import { FINALIDADES } from '../../utils/relatorios';
+import { ehDeOutraConta } from '../../utils/fontesRecurso';
 import { extrairCitacoesParciais, itensDoPdf, lerSolicitacoesDetalhado, ordemDeExibicao, OrdemAltcred, ordenarPorAntiguidade, ROTULO_ORDEM, SolicitacaoAltcred } from '../../utils/altcredSiplad';
 import { AcaoImportacao, carregarCadastro, faturasCandidatas, comPendencia, comoAdiantamentoImportado, comoRecebimentoOutros, comoSaidaImportada, gravarImportacaoSiplad, ItemImportacao, planejarImportacaoSiplad } from '../../services/recebimentosService';
 import { notify } from '../../utils/notify';
@@ -120,8 +121,11 @@ export const ImportarSipladModal: React.FC<{
       for (const f of Array.from(files)) {
         const lido = lerSolicitacoesDetalhado(await itensDoPdf(await lerArquivo(f)));
         if (!lido.lidas.length && !lido.descartadas.length) vazios.push(f.name);
-        sols.push(...lido.lidas, ...lido.saidas); lido.saidas.forEach(s => saidas.add(s.numero));
-        fora.push(...lido.descartadas.filter(d => !lido.saidas.includes(d)));
+        // PI de funcionamento ou de outros programas não é o 901.16: fica fora daqui (vai em "Outras fontes de recurso")
+        const daOutraConta = [...lido.lidas, ...lido.saidas].filter(s => ehDeOutraConta(s.celulas));
+        const so901 = (a: SolicitacaoAltcred[]) => a.filter(s => !daOutraConta.includes(s));
+        sols.push(...so901(lido.lidas), ...so901(lido.saidas)); so901(lido.saidas).forEach(s => saidas.add(s.numero));
+        fora.push(...lido.descartadas.filter(d => !lido.saidas.includes(d)), ...daOutraConta);
       }
       setSemSolicitacao(vazios); setDescartadas(fora);
       // do mais antigo para o mais novo (também é a ordem em que são gravadas)
@@ -195,7 +199,7 @@ export const ImportarSipladModal: React.FC<{
         )}
         {descartadas.length > 0 && (
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600" role="note">
-            <b>{descartadas.length} solicitação(ões) do relatório não são da conta da BNIC</b> (a UGR é de outra UG e a BNIC aparece só como UGE, ou é movimento interno da BNIC, como remanejamento e alteração de dados) e não são recebimentos nem saídas dela: ignoradas.
+            <b>{descartadas.length} solicitação(ões) do relatório não são da conta da BNIC</b> (a UGR é de outra UG e a BNIC aparece só como UGE, ou é movimento interno da BNIC, como remanejamento e alteração de dados) e não são recebimentos nem saídas dela: ignoradas. As de PI de funcionamento ou de outros programas (não 901.16) também ficam aqui: importe-as em Outras fontes de recurso.
             <div className="font-mono mt-1 break-words">{descartadas.map(d => `${d.numero} (${d.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`).join(' · ')}</div>
           </div>
         )}

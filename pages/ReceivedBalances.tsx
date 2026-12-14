@@ -18,6 +18,7 @@ import { executarUmaVez } from '../utils/travaBaixa';
 import { acharOM } from '../utils/clienteCadastro';
 import { baixasParaVirarPagamento, saldoDisponivelDoc } from '../utils/baixas';
 import { ImportarSipladModal } from '../components/recebimentos/ImportarSipladModal';
+import { ROTULO_NATUREZA, classificarAltcred } from '../utils/fontesRecurso';
 import { FILTRO_SITUACAO, classificarSituacao, motivoBloqueio, passaFiltroSituacao } from '../utils/situacaoSiplad';
 import { BaixaAssistidaModal } from '../components/recebimentos/BaixaAssistidaModal';
 import { ResumoAdiantamentos } from '../components/recebimentos/ResumoAdiantamentos';
@@ -652,6 +653,7 @@ export const ReceivedBalances: React.FC = () => {
                                     {doc.aguardando && doc.availableValue > 0.005 && <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800" title="O cliente ainda não indicou as faturas">Aguardando destinação</span>}
                                     {doc.sobraAdiantamento && <span className="text-xs px-2 py-0.5 rounded bg-yellow-100 text-yellow-800" title="A sobra desta ALTCRED de pagamento é usada como adiantamento">Sobra em adiantamento</span>}
                                     {!!doc.valorEstornado && <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700">Estorno R$ {doc.valorEstornado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                                    {doc.celulas?.length ? (() => { const c = classificarAltcred(doc.celulas); const base = 'text-xs px-2 py-0.5 rounded font-medium '; if (c.natureza === 'ENTRADA' && c.familia === 'R90116') return <span className={base + 'bg-sky-100 text-sky-800'} title="Crédito da BNIC (UGR e UGE 40015) no PI R.901.16">Entrada 901.16</span>; return <span className={base + (c.natureza === 'ENTRADA' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')} title={c.natureza === 'ENTRADA' ? `Entrada em outra conta (${c.chave}): não é 901.16` : 'Pelas células (UGR e UGE 40015)'}>{ROTULO_NATUREZA[c.natureza]}{c.natureza === 'ENTRADA' && c.chave ? ` ${c.chave}` : ''}</span>; })() : null}
                                     {doc.situacaoSiplad && (() => { const st = classificarSituacao(doc.situacaoSiplad); return <span className={`text-xs px-2 py-0.5 rounded font-medium ${st.classe}`} title={st.explicacao}>SIPLAD: {st.rotulo}</span>; })()}
                                   </div>
                                   <p className="text-sm text-slate-500">{dataBR(doc.date)} - {doc.client}</p>

@@ -30,7 +30,7 @@ function novoBanco() {
     invoices: [{ id: 'i1', ug: '91645', client: 'Corveta Barroso' }],
     received_documents: [], payment_allocations: [],
     precos: [], medicoes: [], atracacoes: [], lotes_faturamento: [], contestacoes: [], taxas_poupanca: [], rubricas: [], cobrancas: [], contratos: [], cash_flow_exits: [],
-    propostas_tc: [], simulacoes_tc: [], lotacoes_tc: [], matriz_tc: [], descontos_tc: [], atracacao_anual: [], auditoria: [], pendentes_tc: [], creditos_acerto_uso: [], creditos_om: [], meses_sem_movimento: [], apuracoes_ond: [], om_historico: [], regime_ond: [], oms_nao_duplicadas: [], subsidios_tc: [], anexos_tc: [], fechados_tc: [], extratos_tc: [],
+    fontes_recurso: [{ chave: 'R.901.16', familia: 'R90116', descricao: 'Recursos das OM', ativo: true }], movimentos_fonte: [], propostas_tc: [], simulacoes_tc: [], lotacoes_tc: [], matriz_tc: [], descontos_tc: [], atracacao_anual: [], auditoria: [], pendentes_tc: [], creditos_acerto_uso: [], creditos_om: [], meses_sem_movimento: [], apuracoes_ond: [], om_historico: [], regime_ond: [], oms_nao_duplicadas: [], subsidios_tc: [], anexos_tc: [], fechados_tc: [], extratos_tc: [],
   };
 }
 
@@ -3080,6 +3080,37 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('button', { name: 'Calcular prévia' }).click();
     await page.getByText(/é a OM emissora: R\$ 5\.000,00 de rateio \(EL\)/).waitFor();
     ok(await page.getByText('41000-EL-08-2026-001-0').isVisible() && !(await page.getByText(/40015-EL-08-2026/).count()), 'lote sem fatura para a OM emissora');
+  });
+
+  await cenario('Outras fontes de recurso: importar NE do Tesouro Gerencial, contas por PI e nome da conta', [], async (page, db) => {
+    const linha = (ne, pi, desc, valor, data) => [data, 'DEZ/2026', '2026', ne, pi, desc, '42644220000106', 'AGUAS DO RIO 4 SPE S.A', 'ÁGUA E ESGOTO', valor, '', 0];
+    const wb = XLSX.utils.book_new();
+    const cab = ['NE CCor - Dia Emissão', 'NE CCor - Mês Emissão', 'NE CCor - Ano Emissão', 'NE CCor', 'PI'];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cab, linha('740015000012026NE001538', 'B4D0FC402DD', 'ODS DGMM', 150000, '01/12/2026'), linha('740015000012026NE001545', 'G424FCA01B4', 'FUNCIONAMENTO E MANUTENCAO - DGMM', 251557.04, '02/12/2026'), linha('740015000012026NE000100', 'R90116001B4', 'AMRJ', 10, '02/12/2026')]), 'DEZEMBRO, 2026');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([cab, linha('740015000012026NE001538', 'B4D0FC402DD', 'ODS DGMM', 150000, '01/12/2026'), linha('740015000012026NE001600', 'B44101002DD', 'ALIMENTACAO DE MILITARES EM RANCHO', 5000, '03/12/2026')]), 'OUTRA, 2026');
+    const xls = path.join(os.tmpdir(), `siscont-e2e-ne-${Date.now()}.xlsx`);
+    XLSX.writeFile(wb, xls);
+    await page.getByRole('button', { name: 'Outras fontes de recurso' }).first().click();
+    await page.getByRole('heading', { name: 'Outras fontes de recurso' }).waitFor();
+    await page.locator('input[type=file][accept=".xlsx,.xls"]').setInputFiles(xls);
+    await page.getByTestId('previa-fontes').waitFor({ timeout: 15000 });
+    ok(await page.getByText(/4 NE lidas.*1 do 901.16.*3 das outras contas/).isVisible(), 'prévia: a NE repetida conta uma vez e a do 901.16 fica de fora');
+    ok(await page.getByTestId('previa-fontes').getByText('B.4D0.FC').isVisible() && await page.getByTestId('previa-fontes').getByText('G.424.FC').isVisible() && await page.getByTestId('previa-fontes').getByText('B.441.01').isVisible(), 'prévia agrupa por conta (PI)');
+    await page.getByRole('button', { name: /Gravar 3 movimento/ }).click();
+    for (let i = 0; i < 40 && db.movimentos_fonte.length < 3; i++) await page.waitForTimeout(250);
+    ok(db.movimentos_fonte.length === 3 && db.movimentos_fonte.every(m => m.natureza === 'EMPENHO'), 'grava 3 empenhos como movimento EMPENHO');
+    ok(db.fontes_recurso.filter(f => f.chave !== 'R.901.16').length === 3, 'cria as 3 contas');
+    ok(db.fontes_recurso.find(f => f.chave === 'B.4D0.FC')?.descricao === 'ODS DGMM', 'a conta recebe a descrição do PI do Tesouro Gerencial');
+    ok(await page.getByLabel('Nome da conta B.4D0.FC').inputValue() === 'ODS DGMM', 'a tela mostra o nome da conta');
+    ok(await page.getByText('R$ 406.557,04').first().isVisible(), 'total empenhado das três NE');
+    await page.getByLabel('Nome da conta B.441.01').fill('Rancho BNIC');
+    await page.getByLabel('Nome da conta B.441.01').blur();
+    for (let i = 0; i < 40 && db.fontes_recurso.find(f => f.chave === 'B.441.01')?.descricao !== 'Rancho BNIC'; i++) await page.waitForTimeout(250);
+    ok(db.fontes_recurso.find(f => f.chave === 'B.441.01')?.descricao === 'Rancho BNIC', 'o nome digitado da conta é salvo');
+    // importar de novo não duplica
+    await page.locator('input[type=file][accept=".xlsx,.xls"]').setInputFiles(xls);
+    await page.getByTestId('previa-fontes').waitFor({ timeout: 15000 });
+    ok(await page.getByRole('button', { name: /Gravar 0 movimento/ }).isDisabled(), 'repetir o arquivo não oferece gravar de novo');
   });
 
   await cenario('Gastos da BNIC: atribuir empenhos sem rubrica a "Outros gastos da BNIC" e criar uma rubrica nova', [], async (page, db) => {
