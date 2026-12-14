@@ -3,10 +3,8 @@
  *
  * O dinheiro é um só (conta 901.16) e a fatura é só o controle de quem pagou e quem deve. Por isso o quadro tem quatro blocos,
  * cada um com a sua pergunta, e o total "custo suportado" soma só os itens que o usuário deixa marcados (podem se sobrepor):
- *  1. CAIXA 901.16        entrou (ALTCRED processadas) − NE − repasses = resultado de caixa no período
- *  2. DEVIDO ÀS OM        adiantamentos e créditos de acerto ainda não abatidos: dinheiro que já foi gasto, mas é das OM
- *  3. A RECEBER           faturas em aberto (e a parte vencida)
- *  4. CUSTO DA BNIC       cota no rateio + inadimplência + consumo da base + estouro de rubricas + funcionamento sem recurso
+ *  Quadro por conta: o que entrou, o que foi repassado e o que foi empenhado (NE); o resultado mostra o que a BNIC cobriu do próprio caixa.
+ *  Referências de controle (cota, inadimplência, consumo, estouro) são cálculos sobre as rubricas, não gasto real.
  */
 import { ResumoConta } from './fontesRecurso';
 
@@ -57,19 +55,32 @@ export function calcularBolso(e: EntradaBolso, marcados: Set<IdItemBolso> = new 
   };
 }
 
-/** Entradas e repasses do 901.16 no período, a partir dos documentos (ALTCRED) de Créditos recebidos. GRU não é recurso que entra no caixa. */
-export function caixaDosDocumentos(
+/**
+ * Caixa do 901.16 no período, a partir dos documentos (ALTCRED) de Créditos recebidos. GRU, pendência e não processada ficam de fora.
+ * Dinheiro "de passagem" (entrou como OUTROS e saiu na mesma quantia como SAIDA) não é recurso da BNIC nem gasto dela:
+ * sai das duas pontas para não inflar "entrou" e "repassado".
+ */
+export function caixa901(
   docs: { documentType: string; operation: string; totalValue: number; date: string; situacaoSiplad?: string | null; pendencia?: string | null }[],
   periodo: { de: string; ate: string }, recebida: (situacao?: string | null) => boolean,
 ) {
-  let entrou = 0, repassado = 0;
+  let faturas = 0, adiantamentos = 0, outros = 0, passagem = 0, repassado = 0;
+  const saidas: number[] = [], outrosVals: number[] = [];
   for (const d of docs) {
     if (d.documentType === 'GRU' || d.pendencia?.trim() || !recebida(d.situacaoSiplad)) continue;
     const mes = String(d.date || '').slice(0, 7);
     if (mes < periodo.de || mes > periodo.ate) continue;
-    if (d.operation === 'SAIDA') repassado += d.totalValue; else entrou += d.totalValue;
+    if (d.operation === 'SAIDA') saidas.push(d.totalValue);
+    else if (d.operation === 'PAGAMENTO') faturas += d.totalValue;
+    else if (d.operation === 'ADIANTAMENTO') adiantamentos += d.totalValue;
+    else outrosVals.push(d.totalValue);
   }
-  return { entrou: r2(entrou), repassado: r2(repassado) };
+  for (const v of outrosVals) {
+    const i = saidas.findIndex(x => Math.abs(x - v) < 0.005);
+    if (i >= 0) { saidas.splice(i, 1); passagem += v; } else outros += v;
+  }
+  repassado = saidas.reduce((a, b) => a + b, 0);
+  return { faturas: r2(faturas), adiantamentos: r2(adiantamentos), outros: r2(outros), passagem: r2(passagem), entrou: r2(faturas + adiantamentos + outros), repassado: r2(repassado) };
 }
 
 /** Contas controladas à parte do 901.16 (funcionamento, rancho e sobras lícitas): total por tipo, para acompanhar entrou × gasto × saldo. */
@@ -82,19 +93,30 @@ export function totaisPorFamilia(contas: Pick<ResumoConta, 'familia' | 'entrou' 
   });
 }
 
-export interface LinhaFluxo { origem: string; recebeu: number; empenhado: number; repassado: number; gastou: number; saldo: number }
+export interface LinhaConta { origem: string; entrou: number; repassado: number; empenhado: number; resultado: number }
 /**
- * O fluxo da BNIC: quanto recebeu e quanto gastou, por origem do recurso (901.16 e cada tipo de conta).
- * Recebeu = ALTCRED de entrada processadas; gastou = NE (empenhado) + repasses a outras UG. Saldo = recebeu − gastou.
+ * Como a BNIC paga as contas: cada NE é paga com o recurso da sua própria conta (o 901.16 com o que as OM mandaram; as demais com a ALTCRED da conta).
+ * Resultado da conta = entrou − repassado − empenhado: negativo é o que faltou (a BNIC cobriu); positivo, o que sobrou.
+ * Conta com empenho e SEM entrada registrada (recurso que pode ter vindo por NC/TED, ainda não importado) fica à parte, fora das somas.
+ * Repasse a outra UG não é gasto da BNIC: aparece como coluna, mas não entra em "gastou".
  */
-export function fluxoBNIC(
-  c901: { entrou: number; empenhado: number; repassado: number },
-  porTipo: { familia: string; entrou: number; empenhado: number; repassado: number }[],
+export function quadroContas(
+  c901: { entrou: number; repassado: number; empenhado: number },
+  contas: { chave: string; familia: string; entrou: number; repassado: number; empenhado: number }[],
   rotulo: (familia: string) => string,
 ) {
-  const linha = (origem: string, recebeu: number, empenhado: number, repassado: number): LinhaFluxo =>
-    ({ origem, recebeu: r2(recebeu), empenhado: r2(empenhado), repassado: r2(repassado), gastou: r2(empenhado + repassado), saldo: r2(recebeu - empenhado - repassado) });
-  const linhas = [linha('901.16 (recursos das OM)', c901.entrou, c901.empenhado, c901.repassado), ...porTipo.map(t => linha(rotulo(t.familia), t.entrou, t.empenhado, t.repassado))];
-  const soma = (k: 'recebeu' | 'empenhado' | 'repassado') => linhas.reduce((s, l) => s + l[k], 0);
-  return { linhas, total: linha('Total', soma('recebeu'), soma('empenhado'), soma('repassado')) };
+  const linha = (origem: string, entrou: number, repassado: number, empenhado: number): LinhaConta =>
+    ({ origem, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), resultado: r2(entrou - repassado - empenhado) });
+  const outras = contas.filter(c => c.familia !== 'R90116');
+  const comEntrada = outras.filter(c => c.entrou > 0.005);
+  const semEntrada = outras.filter(c => c.entrou <= 0.005 && c.empenhado > 0.005).map(c => ({ chave: c.chave, familia: c.familia, empenhado: r2(c.empenhado) })).sort((a, b) => b.empenhado - a.empenhado);
+  const porTipo = new Map<string, { entrou: number; repassado: number; empenhado: number }>();
+  for (const c of comEntrada) { const t = porTipo.get(c.familia) ?? { entrou: 0, repassado: 0, empenhado: 0 }; t.entrou += c.entrou; t.repassado += c.repassado; t.empenhado += c.empenhado; porTipo.set(c.familia, t); }
+  const linhas = [linha('901.16 (o que as OM mandaram)', c901.entrou, c901.repassado, c901.empenhado), ...[...porTipo.entries()].map(([f, t]) => linha(rotulo(f), t.entrou, t.repassado, t.empenhado))];
+  const soma = (k: 'entrou' | 'repassado' | 'empenhado') => r2(linhas.reduce((a, l) => a + l[k], 0));
+  return {
+    linhas, gastou: soma('empenhado'), entrou: soma('entrou'), repassado: soma('repassado'),
+    faltou: r2(linhas.reduce((a, l) => a + Math.max(0, -l.resultado), 0)), sobrou: r2(linhas.reduce((a, l) => a + Math.max(0, l.resultado), 0)),
+    semEntrada, semEntradaTotal: r2(semEntrada.reduce((a, c) => a + c.empenhado, 0)),
+  };
 }

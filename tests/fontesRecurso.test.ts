@@ -134,3 +134,11 @@ describe('NE com data mesclada', () => {
     expect(r.movs.map(m => m.data)).toEqual(['2026-01-14', '2026-01-14', '2026-01-14', '2026-01-15']);
   });
 });
+
+import { separarDuplicadas } from '../utils/fontesRecurso';
+describe('fontes de recurso: separarDuplicadas', () => {
+  it('ENTRADA/SAIDA com número já em Créditos recebidos fica de fora; NE nunca é duplicada', () => {
+    const r = separarDuplicadas([{ numero: 'B4D0.2026.AC.00824', natureza: 'ENTRADA' as const }, { numero: 'B4D0.2026.AC.00824', natureza: 'EMPENHO' as const }, { numero: 'G424.2026.AC.1', natureza: 'ENTRADA' as const }], new Set(['B4D0.2026.AC.00824']));
+    expect(r.duplicadas).toHaveLength(1); expect(r.validos).toHaveLength(2);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularBolso, caixaDosDocumentos, fluxoBNIC, totaisPorFamilia } from '../utils/bolso';
+import { calcularBolso, caixa901, quadroContas, totaisPorFamilia } from '../utils/bolso';
 
 const base = {
   cotaBNIC: 1000, inadimplencia: 200, consumoBase: 300, estouro: 50,
@@ -28,12 +28,16 @@ describe('o que sai do bolso', () => {
 describe('caixa do 901.16 pelos documentos', () => {
   const rec = (s?: string | null) => !s || /^processada$/i.test(s);
   const d = (o: any) => ({ documentType: 'ALTCRED', operation: 'PAGAMENTO', totalValue: 100, date: '2026-03-10', situacaoSiplad: 'Processada', pendencia: null, ...o });
-  it('conta entradas e repasses do período; ignora GRU, pendência e não processada', () => {
-    const r = caixaDosDocumentos([
+  it('abre o que as OM mandaram; ignora GRU, pendência e não processada', () => {
+    const r = caixa901([
       d({}), d({ operation: 'ADIANTAMENTO', totalValue: 50 }), d({ operation: 'OUTROS', totalValue: 25 }), d({ operation: 'SAIDA', totalValue: 40 }),
       d({ documentType: 'GRU' }), d({ pendencia: 'conferir' }), d({ situacaoSiplad: 'Não processada' }), d({ date: '2026-05-01' }),
     ], { de: '2026-01', ate: '2026-03' }, rec);
-    expect(r).toEqual({ entrou: 175, repassado: 40 });
+    expect(r).toEqual({ faturas: 100, adiantamentos: 50, outros: 25, passagem: 0, entrou: 175, repassado: 40 });
+  });
+  it('dinheiro que entra como OUTROS e sai na mesma quantia é de passagem: sai das duas pontas', () => {
+    const r = caixa901([d({ operation: 'OUTROS', totalValue: 700 }), d({ operation: 'SAIDA', totalValue: 700 }), d({ operation: 'SAIDA', totalValue: 30 }), d({ operation: 'OUTROS', totalValue: 5 })], { de: '2026-01', ate: '2026-03' }, rec);
+    expect(r).toMatchObject({ passagem: 700, outros: 5, entrou: 5, repassado: 30 });
   });
 });
 
@@ -47,10 +51,12 @@ describe('contas por tipo', () => {
   });
 });
 
-describe('fluxo da BNIC', () => {
-  it('recebeu × gastou por origem e no total', () => {
-    const f = fluxoBNIC({ entrou: 1000, empenhado: 600, repassado: 100 }, [{ familia: 'RANCHO', entrou: 500, empenhado: 450, repassado: 0 }, { familia: 'OUTROS', entrou: 0, empenhado: 20, repassado: 5 }], x => x);
-    expect(f.linhas.map(l => [l.origem, l.recebeu, l.gastou, l.saldo])).toEqual([['901.16 (recursos das OM)', 1000, 700, 300], ['RANCHO', 500, 450, 50], ['OUTROS', 0, 25, -25]]);
-    expect(f.total).toEqual({ origem: 'Total', recebeu: 1500, empenhado: 1070, repassado: 105, gastou: 1175, saldo: 325 });
+describe('como a BNIC paga as contas', () => {
+  const c = (chave: string, familia: string, entrou: number, empenhado: number, repassado = 0) => ({ chave, familia, entrou, empenhado, repassado });
+  it('resultado por conta; faltou soma só as negativas; repasse não é gasto', () => {
+    const q = quadroContas({ entrou: 1000, repassado: 100, empenhado: 600 }, [c('B.4D0.FC', 'FUNCIONAMENTO', 100, 150), c('G.471.FC', 'FUNCIONAMENTO', 0, 40), c('B.441.01', 'RANCHO', 500, 450), c('X', 'R90116', 9, 9)], x => x);
+    expect(q.linhas.map(l => [l.origem, l.entrou, l.empenhado, l.resultado])).toEqual([['901.16 (o que as OM mandaram)', 1000, 600, 300], ['FUNCIONAMENTO', 100, 150, -50], ['RANCHO', 500, 450, 50]]);
+    expect(q).toMatchObject({ gastou: 1200, entrou: 1600, repassado: 100, faltou: 50, sobrou: 350 });
+    expect(q.semEntrada).toEqual([{ chave: 'G.471.FC', familia: 'FUNCIONAMENTO', empenhado: 40 }]);
   });
 });

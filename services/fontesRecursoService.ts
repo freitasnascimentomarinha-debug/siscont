@@ -69,3 +69,15 @@ export async function excluirMovimento(id: string) {
   const { error } = await supabase.from('movimentos_fonte').delete().eq('id', id);
   checar(error);
 }
+
+/** Números dos documentos já lançados em Créditos recebidos (para não somar a mesma ALTCRED nas duas telas). */
+export async function numerosEmCreditos(): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let off = 0; ; off += 1000) {
+    const { data, error } = await supabase.from('received_documents').select('document_number').order('document_number', { ascending: true }).range(off, off + 999);
+    if (error) throw new Error(error.message);
+    (data || []).forEach((r: any) => r.document_number && out.add(String(r.document_number)));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}

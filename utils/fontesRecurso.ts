@@ -179,3 +179,13 @@ export const ehDeOutraConta = (celulas: Celula[] | null | undefined) => {
   // PI que não tem as 11 posições do padrão não é reconhecido: segue o fluxo antigo (não desvia para outra conta por engano)
   return (c.natureza === 'ENTRADA' || c.natureza === 'SAIDA') && c.familia !== null && c.familia !== 'R90116' && piCompacto(c.pi).length === 11;
 };
+
+/**
+ * ALTCRED que já está em Créditos recebidos (mesmo número) não pode ser somada de novo nas Outras fontes de recurso:
+ * o dinheiro é um só. O movimento fica gravado e visível, com alerta, mas fora das somas. NE (empenho) nunca está lá.
+ */
+export function separarDuplicadas<T extends Pick<MovFonte, 'numero' | 'natureza'>>(movs: T[], numerosEmCreditos: Set<string>) {
+  const validos: T[] = [], duplicadas: T[] = [];
+  for (const m of movs) (m.natureza !== 'EMPENHO' && numerosEmCreditos.has(m.numero) ? duplicadas : validos).push(m);
+  return { validos, duplicadas };
+}

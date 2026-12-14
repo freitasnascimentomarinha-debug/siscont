@@ -254,3 +254,9 @@ Contas com "MN" no PI (G.424.MN, G.484.MN) ficam no tipo próprio **Manutenção
 
 ### Custo suportado: o fluxo (recebeu × gastou)
 A aba mostra primeiro o fluxo por origem (901.16 e cada tipo de conta): recebeu (ALTCRED de entrada), empenhado (NE), repassado e saldo. Retirados o "devido às OM" e o "caixa livre": o sistema não sabe se o adiantamento já foi gasto (caixa único); o controle por OM fica em Créditos recebidos.
+
+## Andamento: como a BNIC paga as contas (sem duplicidade)
+
+- **Duplicidade de ALTCRED:** o mesmo número lançado em Créditos recebidos e em Outras fontes de recurso (caso real: B4D0.2026.AC.00824 e .01043, R$ 3,6 mi, pagamento de faturas do AMRJ) não é mais somado duas vezes. O movimento fica gravado e visível, com alerta, e fora das somas (`separarDuplicadas`); a prévia da importação avisa antes de gravar.
+- **Dinheiro de passagem:** ALTCRED OUTROS que entra no 901.16 e sai na mesma quantia (SAIDA) é retirada das duas pontas (`caixa901`).
+- **Aba Custo suportado:** virou o quadro "Como a BNIC paga as contas": por conta, entrou − repassado − empenhado (NE). Repasse a outra UG não é gasto. "Faltou" soma as contas negativas; conta com empenho e sem entrada registrada fica à parte. Cota, inadimplência, consumo e estouro viraram "Referências de controle" (cálculos sobre as rubricas, não gasto real).

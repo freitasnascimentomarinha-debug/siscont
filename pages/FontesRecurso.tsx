@@ -6,10 +6,10 @@ import { Button } from '../components/ui/Button';
 import { Kpi, Secao, Vazio, br, brl, mesBR } from '../components/painel/comum';
 import { useAuth } from '../context/AuthContext';
 import { podeEditarDados } from '../types';
-import { FonteRecurso, MovGravado, excluirMovimento, gravarMovimentos, listarFontes, listarMovimentos, salvarFonte } from '../services/fontesRecursoService';
+import { FonteRecurso, MovGravado, excluirMovimento, gravarMovimentos, listarFontes, listarMovimentos, numerosEmCreditos, salvarFonte } from '../services/fontesRecursoService';
 import { itensDoPdf, lerSolicitacoesDetalhado } from '../utils/altcredSiplad';
 import { classificarSituacao } from '../utils/situacaoSiplad';
-import { FamiliaFonte, MovFonte, ROTULO_FAMILIA, chaveMov, movimentosDasAltcred, movimentosDasNE, resumirContas } from '../utils/fontesRecurso';
+import { FamiliaFonte, MovFonte, ROTULO_FAMILIA, chaveMov, movimentosDasAltcred, movimentosDasNE, resumirContas, separarDuplicadas } from '../utils/fontesRecurso';
 import { notify } from '../utils/notify';
 
 const lerArquivo = (f: File) => new Promise<ArrayBuffer>((res, rej) => {
@@ -29,6 +29,7 @@ export const FontesRecurso: React.FC = () => {
   const podeEditar = podeEditarDados(user?.role);
   const [fontes, setFontes] = useState<FonteRecurso[]>([]);
   const [movs, setMovs] = useState<MovGravado[]>([]);
+  const [numeros, setNumeros] = useState<Set<string>>(new Set());
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [previa, setPrevia] = useState<Previa | null>(null);
@@ -41,7 +42,7 @@ export const FontesRecurso: React.FC = () => {
 
   const carregar = useCallback(async () => {
     setCarregando(true); setErro('');
-    try { const [f, m] = await Promise.all([listarFontes(), listarMovimentos()]); setFontes(f); setMovs(m); }
+    try { const [f, m, n] = await Promise.all([listarFontes(), listarMovimentos(), numerosEmCreditos().catch(() => new Set<string>())]); setFontes(f); setMovs(m); setNumeros(n); }
     catch (e: any) { setErro(e.message || String(e)); }
     finally { setCarregando(false); }
   }, []);
@@ -50,7 +51,9 @@ export const FontesRecurso: React.FC = () => {
   const familiaDe = useMemo(() => new Map(fontes.map(f => [f.chave, f.familia])), [fontes]);
   const anos = useMemo(() => [...new Set(movs.map(m => (m.data || '').slice(0, 4)).filter(Boolean))].sort().reverse(), [movs]);
   const doAno = useMemo(() => movs.filter(m => ano === 'todos' || (m.data || '').startsWith(ano)).map(m => ({ ...m, familia: familiaDe.get(m.fonteChave) ?? m.familia })), [movs, ano, familiaDe]);
-  const contas = useMemo(() => resumirContas(doAno).filter(c => filtroFamilia === 'todas' || c.familia === filtroFamilia), [doAno, filtroFamilia]);
+  const { validos: doAnoValidos, duplicadas } = useMemo(() => separarDuplicadas(doAno, numeros), [doAno, numeros]);
+  const ehDuplicada = useMemo(() => new Set(duplicadas.map(d => d.id)), [duplicadas]);
+  const contas = useMemo(() => resumirContas(doAnoValidos).filter(c => filtroFamilia === 'todas' || c.familia === filtroFamilia), [doAno, filtroFamilia]);
   const total = useMemo(() => contas.reduce((a, c) => ({ entrou: a.entrou + c.entrou, repassado: a.repassado + c.repassado, empenhado: a.empenhado + c.empenhado }), { entrou: 0, repassado: 0, empenhado: 0 }), [contas]);
 
   const lerPdf = async (files: FileList | null) => {
@@ -90,6 +93,7 @@ export const FontesRecurso: React.FC = () => {
   };
 
   const gravados = useMemo(() => new Set(movs.map(chaveMov)), [movs]);
+  const duplicadasDaPrevia = useMemo(() => separarDuplicadas(previa?.movs || [], numeros).duplicadas, [previa, numeros]);
   const novosDaPrevia = useMemo(() => (previa?.movs || []).filter(m => !gravados.has(chaveMov(m))), [previa, gravados]);
   const gravar = async () => {
     if (!previa) return;
@@ -132,6 +136,13 @@ export const FontesRecurso: React.FC = () => {
       </div>
 
       {erro && <div className="bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg p-3">{erro}</div>}
+      {duplicadas.length > 0 && (
+        <div role="alert" data-testid="alerta-duplicadas" className="bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-lg p-3">
+          <p className="font-semibold">{duplicadas.length} ALTCRED já lançada(s) em Créditos recebidos ({brl(duplicadas.reduce((a, d) => a + d.valor, 0))}): ficam fora das somas para o mesmo dinheiro não contar duas vezes.</p>
+          <ul className="mt-1 text-xs space-y-0.5">{duplicadas.map(d => <li key={d.id}><span className="font-mono">{d.numero}</span> · {d.fonteChave} · {ROTULO_NAT[d.natureza]} · {brl(d.valor)}</li>)}</ul>
+          <p className="text-xs mt-1">Confira se o dinheiro é da conta de Créditos recebidos ou desta conta. Mantenha o lançamento certo e exclua o outro.</p>
+        </div>
+      )}
 
       {podeEditar && (
         <Secao titulo="Importar" subtitulo="Só entra o que ainda não está gravado; repetir o arquivo não duplica." id="importar-fontes">
@@ -145,6 +156,7 @@ export const FontesRecurso: React.FC = () => {
           {previa && (
             <div className="mt-4 space-y-3" data-testid="previa-fontes">
               {previa.avisos.map((a, i) => <p key={i} className="text-sm text-slate-600">{a}</p>)}
+              {duplicadasDaPrevia.length > 0 && <p className="text-sm text-amber-800" data-testid="aviso-previa-duplicadas">{duplicadasDaPrevia.length} ALTCRED deste arquivo já estão em Créditos recebidos ({duplicadasDaPrevia.map(d => d.numero).join(', ')}): serão gravadas com alerta e ficam fora das somas.</p>}
               {!porContaPrevia.length ? <Vazio>Nada para importar deste arquivo.</Vazio> : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -215,6 +227,7 @@ export const FontesRecurso: React.FC = () => {
                             <li key={m.id} className="px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 items-center">
                               <span className="tabular-nums">{br(m.data)}</span><span className="font-mono">{m.numero}</span><span>{ROTULO_NAT[m.natureza]}</span>
                               <span className="tabular-nums font-semibold">{brl(m.valor)}</span>
+                              {ehDuplicada.has(m.id) && <span className="text-amber-800 bg-amber-100 rounded px-1.5" title="Já lançada em Créditos recebidos; fora das somas">Duplicada · fora das somas</span>}
                               <span className="text-slate-500 truncate max-w-[22rem]">{m.favorecido || (m.ugContraparte ? `UG ${m.ugContraparte}` : '')}{m.observacao ? ` — ${m.observacao}` : ''}</span>
                               {podeEditar && <button type="button" className="ml-auto text-red-600" aria-label={`Excluir ${m.numero}`} onClick={async () => { try { await excluirMovimento(m.id); await carregar(); } catch (e: any) { notify.error(e.message); } }}><Trash2 size={14} /></button>}
                             </li>))}
