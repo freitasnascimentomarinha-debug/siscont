@@ -65,6 +65,34 @@ A GRU **não é recurso que entra de fato** no caixa da BNIC (o usuário ainda v
 - No Razão da BNIC aparece só como quadro **informativo** ("GRU recebidas, fora do caixa"), para não se perder.
 - Pergunta aberta: como a GRU chega à BNIC (pagamento direto ao Tesouro? vira crédito depois? paga fatura?) — decidir quando o usuário explicar.
 
+## 2-E. O que os dados reais mostram (levantamento de 14/12/2026)
+
+**Como ler o PI.** No SIPLAD aparece com pontos (`R.901.16.0.0.1.B4`, `G.424.FC.N.0.1.B4`); no SIAFI vem junto (`G424FCA01B4`, `B4D0FC402DD`, `G471FC101L0`). **"FC" = funcionamento** (confirmado pelo usuário). Os dois últimos caracteres (B4, L0, DD...) acompanham o PTRES (B4 = 174672, L0 = 236885, DD = 174713).
+
+**Mesma dotação, dois PI.** O mesmo PTRES e a mesma fonte aparecem com PI diferentes: `R.901.16...B4` (recurso das OM) e `G424FCA01B4` (funcionamento), ambos no PTRES 174672. Então **PTRES e fonte não separam as contas; o PI separa.**
+
+**Regra de classificação (proposta):**
+| PI | Conta |
+|---|---|
+| começa com `R.901.16` | **901.16** (recursos das OM) |
+| tem `FC` (G.424.FC..., B4D0FC..., G471FC...) | **Funcionamento**, uma conta por PI |
+| qualquer outro (ex.: `R.901.51`) | **A classificar** (usuário decide) |
+
+**ALTCRED recebidas em 2026 (créditos, por PI):** praticamente tudo é 901.16 (dezenas de PI, mesma família R.901.16, com mudança de fonte 1050000144 → 3050000144 a partir de 22/10). Fora do 901.16, só duas:
+- `G.424.FC.N.0.1.B4`: R$ 63.378,68, 1 ALTCRED (16/11), PTRES 174672, FR 3050000144, ND 339030.
+- `R.901.51.0.0.1.B4`: R$ 3.396,92, 1 ALTCRED (09/12), PTRES 174672, FR 3050000144, ND 339039. **Precisa ser classificada.**
+
+**Empenhos vistos no SIAFI (UG 740015, favorecida Águas do Rio 4 SPE S.A., ND 339039), todos pagos com PI de funcionamento e ainda não lançados no SISCONT (último empenho lá é de 30/11):**
+| NE | Valor | PTRES | Fonte | PI |
+|---|---|---|---|---|
+| 2026NE001538 | 150.000,00 | 174713 | 1000000000 | B4D0FC402DD |
+| 2026NE001545 | 251.557,04 | 174672 | 3050000144 | G424FCA01B4 |
+| 2026NE001555 | 600.158,50 | 236885 | 3050000144 | G471FC101L0 |
+
+Lacuna: B4D0FC402DD e G471FC101L0 pagaram empenho, mas **não há ALTCRED deles** no SISCONT. O recurso de funcionamento está chegando por outro caminho (ou é ignorado pelo importador do PDF). A tela do Razão deve mostrar exatamente isso: empenho em PI de funcionamento sem entrada correspondente.
+
+**Consequência:** a água (categoria ÁGUA) pode ser paga com 901.16 **ou** com PI de funcionamento; só o PI diz de onde saiu. Sem o PI no empenho, o custo da BNIC fica invisível.
+
 ## 3. Fases
 
 **Fase 0 — Validar o entendimento (sem código).** Responder as perguntas da seção 4.
@@ -73,7 +101,7 @@ A GRU **não é recurso que entra de fato** no caixa da BNIC (o usuário ainda v
 
 **Fase 2 — Entradas com fonte.** Toda entrada (ALTCRED/GRU/outros) passa a ter a fonte: lida automaticamente das células de crédito quando houver; escolhida no lançamento manual. Importar do PDF do SIPLAD também o que hoje é ignorado, quando for recurso de funcionamento recebido, com opção de "não é da BNIC".
 
-**Fase 3 — Saídas com fonte pagadora.** Cada empenho/pagamento recebe o PI/ND pelo qual saiu. Ligação com a rubrica/categoria que já existe. Empenho misto: dividir em partes por fonte.
+**Fase 3 — Saídas com fonte pagadora.** O PI/PTRES/FR/ND do empenho pode ser lido da tela *Consultar Nota de Empenho - CONNE* do SIAFI (importar por PDF/print ou colar o texto, com o número da NE no formato 740015000012026NE001538), em vez de digitar. Cada empenho/pagamento recebe o PI/ND pelo qual saiu. Ligação com a rubrica/categoria que já existe. Empenho misto: dividir em partes por fonte.
 
 **Fase 4 — Razão da BNIC (tela e relatório).**
 - Por fonte e por mês/exercício: entrou, saiu, saldo.
