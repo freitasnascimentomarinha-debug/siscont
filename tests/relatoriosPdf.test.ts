@@ -14,17 +14,20 @@ describe('PDF dos gastos da BNIC', () => {
   const periodo = { de: '2026-01', ate: '2026-12' };
   const gastos = montarGastos(rubricas, saidas, periodo, { tcRecebida: 500 });
   const util = utilidadesDaBase([{ competencia: '2026-09', sigla: 'AE', omId: 'bnic', quantidade: 100, valor: 5000 }, { competencia: '2026-09', sigla: 'AE', omId: 'x', quantidade: 300, valor: 15000 }], 'bnic', periodo, [{ sigla: 'AE', nome: 'Água e Esgoto', unidade: 'M³' }]);
-  const rel = relatorioGastos({ ano: 2026, periodo, hoje: '2026-11-09', statusProposta: 'APROVADA', gastos, utilidades: util, tcRecebida: 500, quota: { anual: 300, mensal: 25, percentual: 25 }, aRatear: 1000 });
+  const rel = relatorioGastos({ ano: 2026, periodo, hoje: '2026-11-09', statusProposta: 'APROVADA', gastos, utilidades: util, tcRecebida: 500, quota: { anual: 300, mensal: 25, percentual: 25 }, aRatear: 1000, pagoPorSigla: { TC: 100, VT: 30 } });
 
   it('monta cartões e tabelas com os números da página', () => {
     expect(rel.arquivo).toBe('gastos_bnic_2026_2026-01_2026-12.pdf');
     const c = Object.fromEntries(rel.cartoes!);
     expect(c['Previsto em 2026']).toBe('R$ 1.200,00'); expect(c['Empenhado (01/2026 a 12/2026)']).toBe('R$ 490,00'); expect(c['Recebido das OM (TC)']).toBe('R$ 500,00');
     expect(c['Consumo medido da base']).toBe('R$ 5.000,00'); expect(c['Parte da BNIC no rateio (ano)']).toBe('R$ 300,00');
+    const qs = rel.tabelas[1];
+    expect(qs.body.find(l => l[0] === 'Taxa condominial (rubricas)')![2]).toBe('R$ 100,00');
+    expect(qs.body.find(l => String(l[0]).startsWith('Outros'))![2]).toBe('R$ 30,00');
     const t0 = rel.tabelas[0];
     expect(t0.body.find(l => String(l[0]).includes('12 · Serviço de Varrição'))).toEqual(['   12 · Serviço de Varrição das Ruas', 'R$ 1.000,00', 'R$ 400,00', '40%', 'R$ 400,00', 'R$ 0,00', '-', '-', '-', 'R$ 0,00']); // recebido: 500 × 800 ÷ (800 + 200)
     expect(t0.total![0]).toBe('Total das rubricas');
-    expect(rel.tabelas.map(t => t.titulo.split(' (')[0].split(' —')[0])).toEqual(['Previsto, empenhado e recebido por grupo', 'O que a BNIC gastou', 'Empenhos por categoria', 'Consumo da própria base', 'Empenhos por fornecedor']);
+    expect(rel.tabelas.map(t => t.titulo.split(' (')[0].split(' —')[0])).toEqual(['Previsto, empenhado e recebido por grupo', 'Empenhado × pago pelas OM, por serviço', 'Empenhos por categoria', 'Consumo da própria base', 'Empenhos por fornecedor']);
   });
   it('gera o PDF com cabeçalho, tabelas e paginação', () => {
     const { d, s } = texto(rel);
@@ -34,7 +37,7 @@ describe('PDF dos gastos da BNIC', () => {
   });
   it('sem empenhos nem consumo, as tabelas vazias não aparecem', () => {
     const v = relatorioGastos({ ano: 2026, periodo, hoje: '2026-11-09', gastos: montarGastos(rubricas, [], periodo), utilidades: [], tcRecebida: 0, quota: null, aRatear: 0 });
-    expect(v.tabelas.map(t => t.titulo.split(' (')[0])).toEqual(['Previsto, empenhado e recebido por grupo', 'O que a BNIC gastou']);   // as outras tabelas vazias não aparecem
+    expect(v.tabelas.map(t => t.titulo.split(' (')[0])).toEqual(['Previsto, empenhado e recebido por grupo']);   // as outras tabelas vazias não aparecem
   });
 });
 

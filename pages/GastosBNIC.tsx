@@ -16,7 +16,6 @@ import { Kpi, Secao, Vazio, br, brl, compacto, mesBR, qtdBR } from '../component
 import { useAuth } from '../context/AuthContext';
 import { podeEditarDados, veComoAdmin } from '../types';
 import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, categoriaDe, grupoDaRubrica, mesDe, montarGastos } from '../utils/gastosBNIC';
-import { compiladoBNIC } from '../utils/compiladoBNIC';
 import { quadroServicos } from '../utils/quadroServicos';
 import { baixasPorServico } from '../services/relatoriosService';
 import { SelecaoGastos, descricaoDaSelecao, empenhosDaSelecao, filtrarGastos, selecaoCompleta } from '../utils/selecaoGastos';
@@ -56,7 +55,8 @@ const GastosPainel: React.FC = () => {
   const mudarAno = (a: number) => { setAno(a); setDe(`${a}-01`); setAte(a === anoAtual ? hoje.slice(0, 7) : `${a}-12`); };
   const alternar = (id: SubgrupoId) => setAbertos(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const t = gastos.totais;
-  const quadroServ = useMemo(() => quadroServicos(gastos, base ? baixasPorServico(base, periodo.de, periodo.ate) : {}), [gastos, base, periodo]);
+  const pagoPorSigla = useMemo(() => (base ? baixasPorServico(base, periodo.de, periodo.ate) : {}), [base, periodo]);
+  const quadroServ = useMemo(() => quadroServicos(gastos, pagoPorSigla), [gastos, pagoPorSigla]);
   const consumoTotal = utilidades.reduce((s, u) => s + u.valor, 0);
   const semMedicao = useMemo(() => UTILIDADES_ESPERADAS.filter(sg => !utilidades.some(u => u.sigla === sg)), [utilidades]);
   const rotuloPeriodo = periodo.de === periodo.ate ? mesBR(periodo.de) : `${mesBR(periodo.de)} a ${mesBR(periodo.ate)}`;
@@ -101,7 +101,7 @@ const GastosPainel: React.FC = () => {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Grupo', 'Rubrica', 'Descrição', `Previsto ${ano}`, `Empenhado ${rotuloPeriodo}`, 'Saldo do previsto', '% executado', 'Recebido das OM (rateio proporcional)', 'Saldo em conta', 'Cota da BNIC (ano)', 'Acima do previsto (empenhado − previsto)', 'OM não pagou (taxa vencida)', 'Total da BNIC (cota + acima + OM não pagou)'],
       ...gastos.grupos.flatMap(g => [[g.rotulo, '', '', g.previsto, g.empenhado, g.saldo, g.execucao === null ? '' : g.execucao / 100, g.recebido, g.saldoEmConta, g.cotaBNIC, g.estouro, g.inadimplencia, g.cotaBNIC + g.estouro + g.inadimplencia], ...g.linhas.map(l => ['', l.numero, l.descricao, l.previsto, l.empenhado, l.saldo, l.execucao === null ? '' : l.execucao / 100, l.recebido, l.saldoEmConta, l.cotaBNIC, l.estouro, l.inadimplencia, l.cotaBNIC + l.estouro + l.inadimplencia])]),
       ['TOTAL DAS RUBRICAS', '', '', t.previsto, t.empenhadoRubricas, t.saldo, t.execucao === null ? '' : t.execucao / 100, t.recebido, t.saldoEmConta, t.cotaBNIC, t.estouro, t.inadimplencia, t.cotaBNIC + t.estouro + t.inadimplencia]]), 'Previsto, empenhado e recebido');
-    { const c = compiladoBNIC(gastos, utilidades, inadimplenciaTC); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item', 'Origem', 'Valor (R$)'], ...c.linhas.map(l => [l.rotulo, l.detalhe || '', l.valor]), ['TOTAL GASTO PELA BNIC', '', c.total]]), 'Compilado da BNIC'); }
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Empenhado (R$)', 'Pago pelas OM (R$)', 'Resto (R$)', 'Quem cobriu'], ...quadroServ.linhas.map(l => [l.rotulo, l.empenhado, l.pago, l.resto, l.resto > 0.005 ? 'a BNIC cobriu' : l.resto < -0.005 ? 'as OM pagaram mais' : 'fechado']), ['TOTAL', quadroServ.empenhado, quadroServ.pago, quadroServ.resto, '']]), 'Empenhado x pago pelas OM');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Categoria', 'Empenhos', 'Valor empenhado'], ...gastos.semRubrica.map(x => [x.rotulo, x.qtd, x.empenhado])]), 'Empenhos por categoria');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fornecedor', 'Empenhos', 'Valor', 'Rubricas', 'Categorias', 'Nomes juntados'], ...gastos.fornecedores.map(f => [f.nome, f.qtd, f.valor, f.rubricas.join(', '), f.categorias.join('; '), f.variantes.join('; ')])]), 'Fornecedores');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Serviço', 'Quantidade', 'Unidade', 'Valor (R$)', 'Total no complexo (R$): BNIC + faturas das outras OM', '% da BNIC', 'Posição entre as OM'], ...utilidades.map(u => [u.nome, u.quantidade, u.unidade, u.valor, u.totalComplexo, u.pct === null ? '' : u.pct / 100, u.posicao ?? ''])]), 'Consumo da base');
@@ -109,7 +109,7 @@ const GastosPainel: React.FC = () => {
   };
   const exportarPdf = () => {
     try {
-      baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0, inadimplenciaTC }));
+      baixarRelatorio(relatorioGastos({ ano, periodo, hoje, statusProposta: taxa?.status, gastos, utilidades, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0, inadimplenciaTC, pagoPorSigla }));
     } catch (e) { notify.fail('Não foi possível gerar o PDF', e); }
   };
   const podeAtribuir = podeEditarDados(user?.role);
@@ -139,7 +139,7 @@ const GastosPainel: React.FC = () => {
       const util = utilidades.filter(u => sel.servicos.has(u.sigla));
       const nomeRub = new Map(rubricas.map(r => [r.numero, r.descricao]));
       baixarRelatorio(relatorioGastos({
-        ano, periodo, hoje, statusProposta: taxa?.status, gastos: filtrado, utilidades: util, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0, inadimplenciaTC,
+        ano, periodo, hoje, statusProposta: taxa?.status, gastos: filtrado, utilidades: util, tcRecebida, quota: taxa?.quota ?? null, aRatear: taxa?.aRatear ?? 0, inadimplenciaTC, pagoPorSigla,
         selecao: descricaoDaSelecao(gastos, utilidades, sel), semFornecedores: !sel.fornecedores,
         empenhos: sel.empenhos ? [...escolhidos].sort((a, b) => a.date.localeCompare(b.date) || a.documentNumber.localeCompare(b.documentNumber)).map(s => ({
           ne: s.documentNumber, data: s.date, fornecedor: s.client, valor: s.value,
