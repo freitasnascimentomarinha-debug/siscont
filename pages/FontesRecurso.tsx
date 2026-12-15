@@ -53,9 +53,9 @@ export const FontesRecurso: React.FC = () => {
   const foraDeControle = useMemo(() => new Set(fontes.filter(f => !f.ativo).map(f => f.chave)), [fontes]);
   const [verFora, setVerFora] = useState(false);
   const doAno = useMemo(() => movs.filter(m => (ano === 'todos' || (m.data || '').startsWith(ano)) && !foraDeControle.has(m.fonteChave)).map(m => ({ ...m, familia: familiaDe.get(m.fonteChave) ?? m.familia })), [movs, ano, familiaDe, foraDeControle]);
-  const { validos: doAnoValidos, duplicadas } = useMemo(() => separarDuplicadas(doAno, numeros), [doAno, numeros]);
+  const { duplicadas } = useMemo(() => separarDuplicadas(doAno, numeros), [doAno, numeros]);
   const ehDuplicada = useMemo(() => new Set(duplicadas.map(d => d.id)), [duplicadas]);
-  const contas = useMemo(() => resumirContas(doAnoValidos).filter(c => filtroFamilia === 'todas' || c.familia === filtroFamilia), [doAno, filtroFamilia]);
+  const contas = useMemo(() => resumirContas(doAno).filter(c => filtroFamilia === 'todas' || c.familia === filtroFamilia), [doAno, filtroFamilia]);
   const total = useMemo(() => contas.reduce((a, c) => ({ entrou: a.entrou + c.entrou, repassado: a.repassado + c.repassado, empenhado: a.empenhado + c.empenhado }), { entrou: 0, repassado: 0, empenhado: 0 }), [contas]);
 
   const lerPdf = async (files: FileList | null) => {
@@ -149,9 +149,9 @@ export const FontesRecurso: React.FC = () => {
       {erro && <div className="bg-red-50 border border-red-200 text-red-800 text-sm rounded-lg p-3">{erro}</div>}
       {duplicadas.length > 0 && (
         <div role="alert" data-testid="alerta-duplicadas" className="bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-lg p-3">
-          <p className="font-semibold">{duplicadas.length} ALTCRED já lançada(s) em Créditos recebidos ({brl(duplicadas.reduce((a, d) => a + d.valor, 0))}): ficam fora das somas para o mesmo dinheiro não contar duas vezes.</p>
+          <p className="font-semibold">{duplicadas.length} ALTCRED ({brl(duplicadas.reduce((a, d) => a + d.valor, 0))}) também estão em Créditos recebidos, como pagamento de fatura das OM.</p>
           <ul className="mt-1 text-xs space-y-0.5">{duplicadas.map(d => <li key={d.id}><span className="font-mono">{d.numero}</span> · {d.fonteChave} · {ROTULO_NAT[d.natureza]} · {brl(d.valor)}</li>)}</ul>
-          <p className="text-xs mt-1">Confira se o dinheiro é da conta de Créditos recebidos ou desta conta. Mantenha o lançamento certo e exclua o outro.</p>
+          <p className="text-xs mt-1">São dois controles do mesmo crédito: lá é o pagamento da OM; aqui é o crédito que entrou na conta e foi usado. Contam aqui, na conta em que entraram, e não no 901.16.</p>
         </div>
       )}
 
@@ -168,7 +168,7 @@ export const FontesRecurso: React.FC = () => {
             <div className="mt-4 space-y-3" data-testid="previa-fontes">
               {previa.avisos.map((a, i) => <p key={i} className="text-sm text-slate-600">{a}</p>)}
               {ignoradosDaPrevia > 0 && <p className="text-sm text-slate-600" data-testid="aviso-previa-fora">{ignoradosDaPrevia} movimento(s) de contas fora do controle (não são da BNIC) foram ignorados.</p>}
-              {duplicadasDaPrevia.length > 0 && <p className="text-sm text-amber-800" data-testid="aviso-previa-duplicadas">{duplicadasDaPrevia.length} ALTCRED deste arquivo já estão em Créditos recebidos ({duplicadasDaPrevia.map(d => d.numero).join(', ')}): serão gravadas com alerta e ficam fora das somas.</p>}
+              {duplicadasDaPrevia.length > 0 && <p className="text-sm text-amber-800" data-testid="aviso-previa-duplicadas">{duplicadasDaPrevia.length} ALTCRED deste arquivo já estão em Créditos recebidos ({duplicadasDaPrevia.map(d => d.numero).join(', ')}): serão gravadas como crédito da conta e continuam em Créditos recebidos como pagamento da OM.</p>}
               {!porContaPrevia.length ? <Vazio>Nada para importar deste arquivo.</Vazio> : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -240,7 +240,7 @@ export const FontesRecurso: React.FC = () => {
                             <li key={m.id} className="px-2 py-1.5 flex flex-wrap gap-x-3 gap-y-0.5 items-center">
                               <span className="tabular-nums">{br(m.data)}</span><span className="font-mono">{m.numero}</span><span>{ROTULO_NAT[m.natureza]}</span>
                               <span className="tabular-nums font-semibold">{brl(m.valor)}</span>
-                              {ehDuplicada.has(m.id) && <span className="text-amber-800 bg-amber-100 rounded px-1.5" title="Já lançada em Créditos recebidos; fora das somas">Duplicada · fora das somas</span>}
+                              {ehDuplicada.has(m.id) && <span className="text-amber-800 bg-amber-100 rounded px-1.5" title="Mesma ALTCRED em Créditos recebidos (pagamento da OM)">Também em Créditos recebidos</span>}
                               <span className="text-slate-500 truncate max-w-[22rem]">{m.favorecido || (m.ugContraparte ? `UG ${m.ugContraparte}` : '')}{m.observacao ? ` — ${m.observacao}` : ''}</span>
                               {podeEditar && <button type="button" className="ml-auto text-red-600" aria-label={`Excluir ${m.numero}`} onClick={async () => { try { await excluirMovimento(m.id); await carregar(); } catch (e: any) { notify.error(e.message); } }}><Trash2 size={14} /></button>}
                             </li>))}

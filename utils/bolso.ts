@@ -61,13 +61,16 @@ export function calcularBolso(e: EntradaBolso, marcados: Set<IdItemBolso> = new 
  * sai das duas pontas para não inflar "entrou" e "repassado".
  */
 export function caixa901(
-  docs: { documentType: string; operation: string; totalValue: number; date: string; situacaoSiplad?: string | null; pendencia?: string | null }[],
+  docs: { documentType: string; operation: string; totalValue: number; date: string; situacaoSiplad?: string | null; pendencia?: string | null; documentNumber?: string }[],
   periodo: { de: string; ate: string }, recebida: (situacao?: string | null) => boolean,
+  /** números de ALTCRED cujo crédito entrou em OUTRA conta (existe movimento da conta com o mesmo número): o documento segue em Créditos recebidos como pagamento da OM, mas o crédito não é do 901.16 */
+  emOutraConta: Set<string> = new Set(),
 ) {
   let faturas = 0, adiantamentos = 0, outros = 0, passagem = 0, repassado = 0;
   const saidas: number[] = [], outrosVals: number[] = [];
   for (const d of docs) {
     if (d.documentType === 'GRU' || d.pendencia?.trim() || !recebida(d.situacaoSiplad)) continue;
+    if (d.documentNumber && emOutraConta.has(d.documentNumber)) continue;
     const mes = String(d.date || '').slice(0, 7);
     if (mes < periodo.de || mes > periodo.ate) continue;
     if (d.operation === 'SAIDA') saidas.push(d.totalValue);

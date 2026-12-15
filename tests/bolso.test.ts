@@ -41,6 +41,15 @@ describe('caixa do 901.16 pelos documentos', () => {
   });
 });
 
+describe('ALTCRED que entrou em outra conta', () => {
+  const rec = () => true;
+  const d = (o: any) => ({ documentType: 'ALTCRED', operation: 'PAGAMENTO', totalValue: 100, date: '2026-03-10', situacaoSiplad: 'Processada', pendencia: null, documentNumber: 'X1', ...o });
+  it('não conta no 901.16 o documento cujo crédito entrou em outra conta', () => {
+    const r = caixa901([d({}), d({ documentNumber: 'X2', totalValue: 40 })], { de: '2026-01', ate: '2026-03' }, rec, new Set(['X1']));
+    expect(r).toMatchObject({ faturas: 40, entrou: 40 });
+  });
+});
+
 describe('contas por tipo', () => {
   it('soma entrou, gasto e saldo por tipo', () => {
     const r = totaisPorFamilia([

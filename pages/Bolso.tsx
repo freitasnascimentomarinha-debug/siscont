@@ -58,14 +58,15 @@ export const Bolso: React.FC = () => {
     numerosEmCreditos().then(n => { if (vivo) setNumeros(n); }).catch(() => { if (vivo) setNumeros(new Set()); });
     return () => { vivo = false; };
   }, [versao]);
-  const { validos: movsValidos, duplicadas } = useMemo(() => separarDuplicadas(movs, numeros), [movs, numeros]);
+  const { duplicadas } = useMemo(() => separarDuplicadas(movs, numeros), [movs, numeros]);
+  const emOutraConta = useMemo(() => new Set(duplicadas.map(d => d.numero)), [duplicadas]);
 
   const r = useMemo(() => {
-    const todasContas = resumirContas(movsValidos.filter(m => { const mes = (m.data || '').slice(0, 7); return mes >= periodo.de && mes <= periodo.ate; }));
+    const todasContas = resumirContas(movs.filter(m => { const mes = (m.data || '').slice(0, 7); return mes >= periodo.de && mes <= periodo.ate; }));
     const contas = todasContas.filter(c => c.familia === 'FUNCIONAMENTO');
     const recebida = (s?: string | null) => !s || classificarSituacao(s).codigo === 'PROCESSADA';
     const docs = base?.docs ?? [];
-    const cx = caixa901(docs as any, periodo, recebida);
+    const cx = caixa901(docs as any, periodo, recebida, emOutraConta);
     const empenhado = gastos.totais.empenhado;
     const abertas = (base?.invoices ?? []).filter(i => !i.isCanceled && (i.saldoAPagar ?? 0) > 0.005);
     const vencido = abertas.filter(i => i.dueDate && i.dueDate < hoje && !i.contestada).reduce((s, i) => s + (i.saldoAPagar ?? 0), 0);
@@ -76,7 +77,7 @@ export const Bolso: React.FC = () => {
       contasFuncionamento: contas, caixa: { entrou: cx.entrou, empenhado, repassado: cx.repassado },
       aReceber: { total: abertas.reduce((s, i) => s + (i.saldoAPagar ?? 0), 0), vencido },
     }, marcados) };
-  }, [movsValidos, periodo, base, gastos, utilidades, inadimplenciaTC, marcados, hoje]);
+  }, [movs, emOutraConta, periodo, base, gastos, utilidades, inadimplenciaTC, marcados, hoje]);
 
   const alternar = (id: IdItemBolso) => setMarcados(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const rotuloPeriodo = periodo.de === periodo.ate ? mesBR(periodo.de) : `${mesBR(periodo.de)} a ${mesBR(periodo.ate)}`;
@@ -122,8 +123,8 @@ export const Bolso: React.FC = () => {
       {avisoFontes && <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg p-3">{avisoFontes} O funcionamento sem recurso fica zerado até lá.</div>}
       {duplicadas.length > 0 && (
         <div role="alert" data-testid="alerta-duplicadas-bolso" className="bg-amber-50 border border-amber-300 text-amber-900 text-sm rounded-lg p-3">
-          <p className="font-semibold">{duplicadas.length} ALTCRED lançada(s) nas duas telas ({brl(duplicadas.reduce((a, d) => a + d.valor, 0))}): contadas só em Créditos recebidos.</p>
-          <p className="text-xs mt-0.5">{duplicadas.map(d => d.numero).join(', ')}. Veja em Outras fontes de recurso.</p>
+          <p className="font-semibold">{duplicadas.length} ALTCRED ({brl(duplicadas.reduce((a, d) => a + d.valor, 0))}) pagaram fatura das OM e entraram como crédito de outra conta: contadas na conta em que entraram, e não no 901.16.</p>
+          <p className="text-xs mt-0.5">{duplicadas.map(d => `${d.numero} (${d.fonteChave})`).join(', ')}.</p>
         </div>
       )}
       {carregando && <Vazio>Carregando…</Vazio>}

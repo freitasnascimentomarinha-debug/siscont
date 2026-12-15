@@ -3147,7 +3147,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok((await page.getByRole('table').first().innerText()).includes('P.3DR.RI'), 'voltando ao controle a conta aparece de novo');
   });
 
-  await cenario('Outras fontes de recurso: ALTCRED já lançada em Créditos recebidos fica com alerta e fora das somas', [], async (page, db) => {
+  await cenario('Outras fontes de recurso: ALTCRED também em Créditos recebidos fica com alerta e conta na conta em que entrou', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true });
     const mov = (n, nat, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: 'B.4D0.FC', pi: 'B4D0FC402DD', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
     db.movimentos_fonte.push(mov('B4D0.2026.AC.00824', 'ENTRADA', 2000), mov('B4D0.2026.AC.09999', 'ENTRADA', 500));
@@ -3157,9 +3157,9 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('heading', { name: 'Outras fontes de recurso' }).waitFor();
     const alerta = page.getByTestId('alerta-duplicadas');
     await alerta.waitFor();
-    ok(/1 ALTCRED já lançada/.test(await alerta.innerText()) && (await alerta.innerText()).includes('B4D0.2026.AC.00824'), 'alerta lista a ALTCRED que já está em Créditos recebidos');
+    ok(/1 ALTCRED/.test(await alerta.innerText()) && (await alerta.innerText()).includes('B4D0.2026.AC.00824'), 'alerta lista a ALTCRED que já está em Créditos recebidos');
     const linha = page.getByRole('row').filter({ hasText: 'B.4D0.FC' }).first();
-    ok(/500,00/.test(await linha.innerText()) && !/2\.500,00/.test(await linha.innerText()), 'a conta soma só a ENTRADA que não está duplicada (500, não 2.500)');
+    ok(/2\.500,00/.test(await linha.innerText()), 'a conta soma as duas ENTRADAS (2.500): o crédito entrou nela');
     await page.getByRole('tab', { name: 'Custos', exact: true }).click();
     await page.getByTestId('alerta-duplicadas-bolso').waitFor();
     ok(true, 'a aba Custos também avisa da duplicidade');

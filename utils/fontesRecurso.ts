@@ -181,8 +181,9 @@ export const ehDeOutraConta = (celulas: Celula[] | null | undefined) => {
 };
 
 /**
- * ALTCRED que já está em Créditos recebidos (mesmo número) não pode ser somada de novo nas Outras fontes de recurso:
- * o dinheiro é um só. O movimento fica gravado e visível, com alerta, mas fora das somas. NE (empenho) nunca está lá.
+ * ALTCRED que está nas duas telas (mesmo número em Créditos recebidos e em Outras fontes de recurso): são dois controles do mesmo crédito.
+ * Em Créditos recebidos é o pagamento da OM (baixas de fatura); em Outras fontes é o crédito que entrou na conta (o PI da célula de crédito).
+ * O crédito conta uma vez só, na conta em que entrou (não no 901.16); o documento segue em Créditos recebidos. NE (empenho) nunca está lá.
  */
 export function separarDuplicadas<T extends Pick<MovFonte, 'numero' | 'natureza'>>(movs: T[], numerosEmCreditos: Set<string>) {
   const validos: T[] = [], duplicadas: T[] = [];

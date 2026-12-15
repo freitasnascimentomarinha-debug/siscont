@@ -257,7 +257,7 @@ A aba mostra primeiro o fluxo por origem (901.16 e cada tipo de conta): recebeu 
 
 ## Andamento: como a BNIC paga as contas (sem duplicidade)
 
-- **Duplicidade de ALTCRED:** o mesmo número lançado em Créditos recebidos e em Outras fontes de recurso (caso real: B4D0.2026.AC.00824 e .01043, R$ 3,6 mi, pagamento de faturas do AMRJ) não é mais somado duas vezes. O movimento fica gravado e visível, com alerta, e fora das somas (`separarDuplicadas`); a prévia da importação avisa antes de gravar.
+- **ALTCRED nas duas telas:** o mesmo número em Créditos recebidos e em Outras fontes de recurso (caso real: B4D0.2026.AC.00824 e .01043, R$ 3,6 mi) são dois controles do mesmo crédito: lá, o pagamento da fatura pela OM; aqui, o crédito que entrou na conta (B.4D0.FC) e foi usado. O crédito conta uma vez, na conta em que entrou: o 901.16 não o soma (`caixa901` recebe os números), e o documento segue em Créditos recebidos. Os dois lugares mostram alerta (`separarDuplicadas`); a prévia da importação avisa.
 - **Dinheiro de passagem:** ALTCRED OUTROS que entra no 901.16 e sai na mesma quantia (SAIDA) é retirada das duas pontas (`caixa901`).
 - **Aba Custos:** virou o quadro "Como a BNIC paga as contas": por conta, entrou − repassado − empenhado (NE). Repasse a outra UG não é gasto. "Faltou" soma as contas negativas; conta com empenho e sem entrada registrada fica à parte. Cota, inadimplência, consumo e estouro viraram "Referências de controle" (cálculos sobre as rubricas, não gasto real).
 
