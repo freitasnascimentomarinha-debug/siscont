@@ -88,6 +88,18 @@ export function tcRecebidaNoPeriodo(base: Awaited<ReturnType<typeof carregarBase
   return Math.round(base.baixas.filter(b => tc.has(b.invoiceId) && b.date.slice(0, 7) >= de && b.date.slice(0, 7) <= ate).reduce((s, b) => s + b.amount, 0) * 100) / 100;
 }
 
+/** Baixas (pagamento e adiantamento) entre dois meses (AAAA-MM) por serviço da fatura, pela data da baixa. */
+export function baixasPorServico(base: Awaited<ReturnType<typeof carregarBase>>, de: string, ate: string) {
+  const sig = new Map(base.invoices.filter(i => !i.isCanceled).map(i => [i.id, siglaDe(i)]));
+  const r: Record<string, number> = {};
+  for (const b of base.baixas) {
+    const mes = b.date.slice(0, 7), sg = sig.get(b.invoiceId);
+    if (!sg || mes < de || mes > ate) continue;
+    r[sg] = Math.round(((r[sg] || 0) + b.amount) * 100) / 100;
+  }
+  return r;
+}
+
 /** Baixas com a sigla da fatura (para classificar as entradas por categoria). */
 export function baixasComSigla(base: Awaited<ReturnType<typeof carregarBase>>) {
   const sig = new Map(base.invoices.map(i => [i.id, siglaDe(i)]));

@@ -17,6 +17,8 @@ import { useAuth } from '../context/AuthContext';
 import { podeEditarDados, veComoAdmin } from '../types';
 import { CATEGORIAS_SEM_RUBRICA, Fornecedor, GrupoGasto, LinhaGasto, SUBGRUPOS, SubgrupoId, Utilidade, chaveFornecedor, categoriaDe, grupoDaRubrica, mesDe, montarGastos } from '../utils/gastosBNIC';
 import { compiladoBNIC } from '../utils/compiladoBNIC';
+import { quadroServicos } from '../utils/quadroServicos';
+import { baixasPorServico } from '../services/relatoriosService';
 import { SelecaoGastos, descricaoDaSelecao, empenhosDaSelecao, filtrarGastos, selecaoCompleta } from '../utils/selecaoGastos';
 import { notify } from '../utils/notify';
 import { baixarRelatorio } from '../utils/pdfRelatorio';
@@ -50,10 +52,11 @@ const GastosPainel: React.FC = () => {
   const [atribuindo, setAtribuindo] = useState(false);
   const [sel, setSel] = useState<SelecaoGastos | null>(null);   // null = tudo marcado (padrão a cada abertura/atualização dos dados)
   const periodo = useMemo(() => ({ de: de <= ate ? de : ate, ate: de <= ate ? ate : de }), [de, ate]);
-  const { taxa, gastos, utilidades, inadimplenciaTC, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida, saidasNoAno, salvarParametro, carregando, erro } = useGastosBNIC(ano, periodo, versao);
+  const { base, taxa, gastos, utilidades, inadimplenciaTC, servicos, saidas, medicoes, rubricas, opcoes, tcRecebida, saidasNoAno, salvarParametro, carregando, erro } = useGastosBNIC(ano, periodo, versao);
   const mudarAno = (a: number) => { setAno(a); setDe(`${a}-01`); setAte(a === anoAtual ? hoje.slice(0, 7) : `${a}-12`); };
   const alternar = (id: SubgrupoId) => setAbertos(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const t = gastos.totais;
+  const quadroServ = useMemo(() => quadroServicos(gastos, base ? baixasPorServico(base, periodo.de, periodo.ate) : {}), [gastos, base, periodo]);
   const consumoTotal = utilidades.reduce((s, u) => s + u.valor, 0);
   const semMedicao = useMemo(() => UTILIDADES_ESPERADAS.filter(sg => !utilidades.some(u => u.sigla === sg)), [utilidades]);
   const rotuloPeriodo = periodo.de === periodo.ate ? mesBR(periodo.de) : `${mesBR(periodo.de)} a ${mesBR(periodo.ate)}`;
@@ -284,23 +287,18 @@ const GastosPainel: React.FC = () => {
             </Secao>
           </div>
 
-          <Secao titulo="O que a BNIC gastou (compilado)" subtitulo={`A parte da BNIC: o que ela paga nas rubricas da taxa (cota + extras) e o consumo da própria base.`}
-            dica="Rubricas: cota fixa da BNIC + empenhado acima do previsto + taxa das OM vencida e não paga. Consumo próprio: medições lançadas para a BNIC.">
-            {(() => {
-              const c = compiladoBNIC(gastos, utilidades, inadimplenciaTC);
-              return (
-                <div className="space-y-2" data-testid="compilado-bnic">
-                  <table className="min-w-full text-xs" aria-label="Compilado do que a BNIC gastou"><thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Item</th><th className="px-2 text-left">Origem</th><th className="px-2 text-right">Valor</th></tr></thead>
-                    <tbody className="divide-y divide-slate-100">{c.linhas.map(l => <tr key={l.rotulo}><td className="px-2 py-1.5">{l.rotulo}</td><td className="px-2 text-slate-500">{l.detalhe}</td><td className="px-2 text-right tabular-nums">{brl(l.valor)}</td></tr>)}
-                      <tr className="bg-slate-100 font-bold"><td className="px-2 py-1.5" colSpan={2}>Total gasto pela BNIC</td><td className="px-2 text-right tabular-nums">{brl(c.total)}</td></tr></tbody></table>
-                  <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded p-2 space-y-1" data-testid="como-ler-compilado">
-                    <p><b>Como ler (rubricas da taxa):</b> a cota da BNIC é a parte dela no rateio (fixa no ano) e ela paga do próprio caixa. Além da cota, a BNIC ainda paga:</p>
-                    <p>• o que foi <b>empenhado acima do previsto</b>: {brl(c.estouro)};</p>
-                    <p>• a <b>taxa das OM que venceu e não foi paga</b>, que a base acaba cobrindo: {brl(c.inadimplencia)}.</p>
-                    <p><b>Total da BNIC nas rubricas:</b> {brl(c.cotaFixa)} (cota) + {brl(c.estouro)} + {brl(c.inadimplencia)} = <b>{brl(c.rubricas)}</b>.</p>
-                  </div>
-                </div>);
-            })()}
+          <Secao titulo="Empenhado × pago pelas OM, por serviço" subtitulo={`Quanto foi empenhado, quanto as OM pagaram em faturas do mesmo serviço (baixas de ${rotuloPeriodo}) e o que sobra.`}
+            dica="Resto = empenhado − pago pelas OM. Positivo: a BNIC cobriu. Negativo: as OM pagaram mais que o empenhado neste período (empenho de outro mês ou crédito ainda a empenhar). Cota, acima do previsto e taxa em aberto estão na tabela de rubricas.">
+            <div className="space-y-2" data-testid="quadro-servicos">
+              <div className="overflow-x-auto"><table className="min-w-full text-xs" aria-label="Empenhado e pago pelas OM por serviço"><thead className="bg-slate-50 text-slate-500 uppercase"><tr><th className="px-2 py-2 text-left">Serviço</th><th className="px-2 text-right">Empenhado</th><th className="px-2 text-right">Pago pelas OM</th><th className="px-2 text-right">Resto</th><th className="px-2 text-left hidden md:table-cell">Quem cobriu</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">{quadroServ.linhas.map(l => <tr key={l.id}><td className="px-2 py-1.5">{l.rotulo}</td><td className="px-2 text-right tabular-nums">{brl(l.empenhado)}</td><td className="px-2 text-right tabular-nums">{brl(l.pago)}</td><td className={`px-2 text-right tabular-nums font-semibold ${l.resto > 0.005 ? 'text-rose-700' : 'text-emerald-700'}`}>{brl(l.resto)}</td><td className="px-2 text-slate-500 hidden md:table-cell">{l.resto > 0.005 ? 'a BNIC cobriu' : l.resto < -0.005 ? 'as OM pagaram mais' : 'fechado'}</td></tr>)}
+                  <tr className="bg-slate-100 font-bold"><td className="px-2 py-1.5">Total</td><td className="px-2 text-right tabular-nums">{brl(quadroServ.empenhado)}</td><td className="px-2 text-right tabular-nums">{brl(quadroServ.pago)}</td><td className="px-2 text-right tabular-nums">{brl(quadroServ.resto)}</td><td className="hidden md:table-cell" /></tr></tbody></table></div>
+              <p className="text-[11px] text-slate-500">Na taxa condominial, a parte da BNIC no resto é a cota dela mais o que passou do previsto e a taxa das OM vencida e não paga (tabela de rubricas, acima).</p>
+            </div>
+          </Secao>
+
+          <Secao titulo="Crédito por conta (PI)" subtitulo="De onde veio o crédito de cada conta e quanto já foi empenhado." id="credito-por-conta">
+            <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}><CreditoPorConta dados={{ ano, periodo, versao, base, gastos }} /></Suspense>
           </Secao>
 
           <Secao titulo="Empenhos por fornecedor" subtitulo={`Quem recebeu os empenhos de ${rotuloPeriodo}. É outro recorte do mesmo dinheiro (não se soma aos grupos). Clique numa linha para ver as notas.`} dica="Agrupa pelo nome do favorecido da nota de empenho; nomes que só diferem em maiúsculas ou acentos são juntados sozinhos. Nomes realmente diferentes o administrador pode juntar.">
@@ -355,13 +353,13 @@ const GastosPainel: React.FC = () => {
 };
 
 
-const Bolso = lazy(() => import('./Bolso').then(m => ({ default: m.Bolso })));
+const CreditoPorConta = lazy(() => import('./Bolso').then(m => ({ default: m.Bolso })));
 const FontesRecurso = lazy(() => import('./FontesRecurso').then(m => ({ default: m.FontesRecurso })));
-type AbaGastos = 'gastos' | 'custo' | 'fontes';
+type AbaGastos = 'gastos' | 'fontes';
 /** Gastos da BNIC com duas abas: o detalhe por rubrica e fornecedor, o resumo do que a BNIC suporta (caixa, devido às OM, a receber) e as outras fontes de recurso (funcionamento, rancho, sobras lícitas e outros PI). */
 export const GastosBNIC: React.FC = () => {
   const [aba, setAba] = useState<AbaGastos>('gastos');
-  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['custo', 'Custos'], ['fontes', 'Outras fontes de recurso']];
+  const abas: [AbaGastos, string][] = [['gastos', 'Gastos'], ['fontes', 'Outras fontes de recurso']];
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex gap-1 border-b border-slate-200">
@@ -370,7 +368,7 @@ export const GastosBNIC: React.FC = () => {
             className={`px-4 py-2 text-sm font-semibold -mb-px border-b-2 ${aba === id ? 'border-sky-600 text-sky-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{rotulo}</button>
         ))}
       </div>
-      {aba === 'gastos' ? <GastosPainel /> : <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}>{aba === 'custo' ? <Bolso /> : <FontesRecurso />}</Suspense>}
+      {aba === 'gastos' ? <GastosPainel /> : <Suspense fallback={<div className="text-sm text-slate-500">Carregando…</div>}><FontesRecurso /></Suspense>}
     </div>
   );
 };

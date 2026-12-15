@@ -3118,13 +3118,12 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByRole('button', { name: /Gravar 0 movimento/ }).isDisabled(), 'repetir o arquivo não oferece gravar de novo');
   });
 
-  await cenario('Custos: contas "Outros PI" ficam em "Contas a decidir", fora dos totais', [], async (page, db) => {
+  await cenario('Gastos (crédito por conta): contas "Outros PI" ficam em "Contas a decidir", fora dos totais', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true }, { chave: 'Y.167.OP', familia: 'OUTROS', descricao: 'PROTAMANDARE', ativo: true });
     const mov = (n, nat, chave, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: chave, pi: 'X', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
     db.movimentos_fonte.push(mov('B4D0.2026.AC.1', 'ENTRADA', 'B.4D0.FC', 1000), mov('740015000012026NE000001', 'EMPENHO', 'B.4D0.FC', 1000), mov('Y167.2026.AC.1', 'ENTRADA', 'Y.167.OP', 43), mov('740015000012026NE000002', 'EMPENHO', 'Y.167.OP', 2043));
     await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
-    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
-    await page.getByRole('heading', { name: 'Custos da BNIC', exact: true }).waitFor();
+    await page.locator('#fluxo-bolso').waitFor();
     await page.getByText('Contas a decidir (1)').waitFor();
     ok(await page.locator('#a-decidir').getByText('Y.167.OP', { exact: true }).isVisible(), 'Y.167.OP aparece em "Contas a decidir"');
     ok(!(await page.locator('#fluxo-bolso').innerText()).includes('Y.167.OP'), 'e não aparece no quadro principal');
@@ -3160,26 +3159,22 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(/1 ALTCRED/.test(await alerta.innerText()) && (await alerta.innerText()).includes('B4D0.2026.AC.00824'), 'alerta lista a ALTCRED que já está em Créditos recebidos');
     const linha = page.getByRole('row').filter({ hasText: 'B.4D0.FC' }).first();
     ok(/2\.500,00/.test(await linha.innerText()), 'a conta soma as duas ENTRADAS (2.500): o crédito entrou nela');
-    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Gastos', exact: true }).click();
     await page.getByTestId('alerta-duplicadas-bolso').waitFor();
-    ok(true, 'a aba Custos também avisa da duplicidade');
+    ok(true, 'a aba Gastos (crédito por conta) também avisa da duplicidade');
   });
 
-  await cenario('Custos da BNIC: funcionamento sem recurso entra no total e o item pode ser desmarcado', [], async (page, db) => {
+  await cenario('Gastos (crédito por conta): empenhado acima do crédito registrado fica "a verificar"', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true });
     const mov = (n, nat, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: 'B.4D0.FC', pi: 'B4D0FC402DD', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
     db.movimentos_fonte.push(mov('2026NC000001', 'ENTRADA', 1000), mov('740015000012026NE000001', 'EMPENHO', 1500));
     await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
-    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
-    await page.getByRole('heading', { name: 'Custos da BNIC', exact: true }).waitFor();
-    for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-bolso').innerText()); i++) await page.waitForTimeout(250);
-    ok(/500,00/.test(await page.getByTestId('total-bolso').innerText()), 'total = funcionamento sem recurso (1.500 gastos − 1.000 recebidos)');
+    await page.locator('#fluxo-bolso').waitFor();
+    for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-a-verificar').innerText()); i++) await page.waitForTimeout(250);
     ok(/1\.500,00/.test(await page.getByTestId('total-gastou').innerText()) && /500,00/.test(await page.getByTestId('total-a-verificar').innerText()), 'crédito 1.000, empenhado 1.500: 500 a verificar (não é gasto nem saldo negativo)');
     ok(await page.locator('#fluxo-bolso').getByText('A verificar: crédito registrado menor que o empenhado').isVisible(), 'a conta mostra a situação "crédito registrado menor que o empenhado"');
     ok(await page.locator('#fluxo-bolso').getByText('B.4D0.FC', { exact: true }).isVisible(), 'o quadro lista a conta B.4D0.FC');
-    ok(await page.locator('#func-bolso').getByText('B.4D0.FC').isVisible(), 'lista a conta de funcionamento');
-    await page.getByLabel('Computar Funcionamento sem recurso recebido').uncheck();
-    ok(/R\$\s*0,00/.test(await page.getByTestId('total-bolso').innerText()), 'desmarcar o item tira do total');
+    ok(await page.getByText('Referências de controle').count() === 0 && await page.getByTestId('compilado-bnic').count() === 0, 'sem os blocos repetidos (referências de controle e compilado)');
   });
 
   await cenario('Gastos da BNIC: atribuir empenhos sem rubrica a "Outros gastos da BNIC" e criar uma rubrica nova', [], async (page, db) => {
@@ -3290,8 +3285,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     const forn = (await page.getByRole('table', { name: 'Empenhos por fornecedor' }).innerText()).replace(/\s+/g, ' ');
     ok(/Limpeza Urbana Ltda 2 R\$ 350\.000,00/.test(forn) && /LIGHT 1 R\$ 210\.000,00/.test(forn) && !/CANCELADA/.test(forn), 'fornecedor: nomes iguais com maiúsculas diferentes viram um só (350 mil, 2 empenhos)');
     ok((await page.getByRole('table', { name: 'Consumo da própria base' }).innerText()).includes('25%') && (await page.getByText(/Ainda sem medição da BNIC no período: Energia Elétrica/).isVisible()), 'consumo: 25% do complexo e aviso do que falta lançar (energia)');
-    const compBN = (await page.getByTestId('compilado-bnic').innerText()).replace(/\s+/g, ' ');
-    ok(compBN.includes('Rubricas da taxa: cota da BNIC') && compBN.includes('Água e Esgoto') && /Total gasto pela BNIC R\$ \d/.test(compBN) && (await page.getByRole('columnheader', { name: 'Acima do previsto' }).first().isVisible()), 'compilado do que a BNIC gastou (rubricas pagas do caixa + consumo próprio) e colunas Cota da BNIC / BNIC pagou na tabela de rubricas');
+    const qs = (await page.getByTestId('quadro-servicos').innerText()).replace(/\s+/g, ' ');
+    ok(qs.includes('Taxa condominial (rubricas)') && /pago pelas om/i.test(qs) && /Total R\$ \d/.test(qs) && (await page.getByRole('columnheader', { name: 'Acima do previsto' }).first().isVisible()), 'quadro Empenhado × pago pelas OM por serviço e colunas Cota da BNIC / Acima do previsto na tabela de rubricas');
     await page.getByRole('table', { name: 'Consumo da própria base' }).getByText('Água e Esgoto').click();
     ok((await page.getByRole('dialog').innerText()).includes('2ª maior de 2 OM') && (await page.getByRole('dialog').innerText()).includes('← BNIC') && (await page.getByRole('dialog').innerText()).includes('Arsenal de Marinha'), 'quem mais consome: a BNIC é a 2ª de 2 OM medidas e o ranking mostra as OM');
     await page.keyboard.press('Escape');
