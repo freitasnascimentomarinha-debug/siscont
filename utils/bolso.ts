@@ -94,14 +94,14 @@ export function totaisPorFamilia(contas: Pick<ResumoConta, 'familia' | 'entrou' 
 }
 
 export type SituacaoConta = 'FECHADA' | 'SOBRA' | 'CREDITO_MENOR' | 'SEM_CREDITO';
-export interface LinhaConta { chave: string; familia: string; entrou: number; repassado: number; empenhado: number; saldo: number; situacao: SituacaoConta }
+export interface LinhaConta { chave: string; familia: string; entrou: number; repassado: number; empenhado: number; /** crédito registrado ainda não empenhado (nunca negativo) */ saldo: number; /** empenho acima do crédito registrado: a verificar (nunca é dívida) */ aVerificar: number; situacao: SituacaoConta }
 /**
  * Crédito por conta. Empenho só existe contra crédito disponível, então crédito − empenhado nunca é negativo de verdade:
  * se aparece negativo, é crédito que chegou por outro meio (dotação inicial, NC) e ainda não foi importado.
  *  saldo de crédito = crédito recebido − repassado − empenhado
- *  SEM_CREDITO   conta com empenho e nenhum crédito registrado
- *  CREDITO_MENOR crédito registrado menor que o empenhado (falta registrar parte do crédito)
- * Nada disso é "gasto do bolso da BNIC": é crédito não registrado. O 901.16 entra como a primeira conta (o que as OM mandaram).
+ *  SEM_CREDITO   conta com empenho e nenhum crédito registrado        → "a verificar"
+ *  CREDITO_MENOR crédito registrado menor que o empenhado               → "a verificar"
+ * Nada disso é "gasto do bolso da BNIC" nem saldo negativo: é crédito não registrado, a verificar (ex.: dotação inicial). O 901.16 entra como a primeira conta (o que as OM mandaram).
  * Repasse a outra UG não é gasto.
  */
 export function quadroContas(
@@ -109,9 +109,9 @@ export function quadroContas(
   contas: { chave: string; familia: string; entrou: number; repassado: number; empenhado: number }[],
 ) {
   const linha = (chave: string, familia: string, entrou: number, repassado: number, empenhado: number): LinhaConta => {
-    const saldo = r2(entrou - repassado - empenhado);
-    const situacao: SituacaoConta = entrou <= 0.005 && empenhado > 0.005 ? 'SEM_CREDITO' : saldo < -0.005 ? 'CREDITO_MENOR' : saldo > 0.005 ? 'SOBRA' : 'FECHADA';
-    return { chave, familia, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), saldo, situacao };
+    const bruto = r2(entrou - repassado - empenhado);
+    const situacao: SituacaoConta = entrou <= 0.005 && empenhado > 0.005 ? 'SEM_CREDITO' : bruto < -0.005 ? 'CREDITO_MENOR' : bruto > 0.005 ? 'SOBRA' : 'FECHADA';
+    return { chave, familia, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), saldo: Math.max(0, bruto), aVerificar: Math.max(0, -bruto), situacao };
   };
   const outras = contas.filter(c => c.familia !== 'R90116' && (c.entrou > 0.005 || c.empenhado > 0.005 || c.repassado > 0.005))
     .map(c => linha(c.chave, c.familia, c.entrou, c.repassado, c.empenhado)).sort((a, b) => b.empenhado - a.empenhado);
@@ -120,8 +120,8 @@ export function quadroContas(
   return {
     linhas, entrou: soma('entrou'), repassado: soma('repassado'), empenhado: soma('empenhado'),
     /** crédito registrado e ainda não empenhado */
-    saldoCredito: r2(linhas.reduce((t, l) => t + Math.max(0, l.saldo), 0)),
-    /** empenho sem crédito registrado (contas sem crédito + o que passou do crédito registrado) */
-    semCredito: r2(linhas.reduce((t, l) => t + Math.max(0, -l.saldo), 0)),
+    saldoCredito: r2(linhas.reduce((t, l) => t + l.saldo, 0)),
+    /** empenho acima do crédito registrado (contas sem crédito + o que passou do registrado): a verificar */
+    aVerificar: r2(linhas.reduce((t, l) => t + l.aVerificar, 0)),
   };
 }

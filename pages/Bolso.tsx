@@ -11,7 +11,7 @@ import { baixarRelatorio } from '../utils/pdfRelatorio';
 import { hojeISO } from '../utils/datas';
 import { notify } from '../utils/notify';
 
-const ROTULO_SITUACAO: Record<string, string> = { FECHADA: 'Fechada', SOBRA: 'Crédito a empenhar', CREDITO_MENOR: 'Crédito registrado menor que o empenhado', SEM_CREDITO: 'Sem crédito registrado' };
+const ROTULO_SITUACAO: Record<string, string> = { FECHADA: 'Fechada', SOBRA: 'Crédito a empenhar', CREDITO_MENOR: 'A verificar: crédito registrado menor que o empenhado', SEM_CREDITO: 'A verificar: sem crédito registrado' };
 const ROTULO_SITUACAO_TIPO = (familia: string) => (familia === 'R90116' ? '(recursos das OM)' : `(${ROTULO_FAMILIA[familia as keyof typeof ROTULO_FAMILIA] ?? familia})`);
 /** "Custos": o fluxo (recebeu × gastou) por origem do recurso e o custo suportado pela base. */
 export const Bolso: React.FC = () => {
@@ -67,13 +67,13 @@ export const Bolso: React.FC = () => {
       baixarRelatorio({
         titulo: 'Custos da BNIC', arquivo: `bolso_bnic_${periodo.de}_${periodo.ate}.pdf`, orientacao: 'p',
         linhas: [`Período: ${rotuloPeriodo}`, `Exercício da taxa: ${ano}`],
-        cartoes: [['Crédito recebido', brl(r.quadro.entrou)], ['Empenhado (NE)', brl(r.quadro.empenhado)], ['Saldo de crédito', brl(r.quadro.saldoCredito)], ['Sem crédito registrado', brl(r.quadro.semCredito)]],
+        cartoes: [['Crédito recebido', brl(r.quadro.entrou)], ['Empenhado (NE)', brl(r.quadro.empenhado)], ['Saldo de crédito', brl(r.quadro.saldoCredito)], ['A verificar', brl(r.quadro.aVerificar)]],
         tabelas: [
-          { titulo: 'Crédito por conta', head: ['Conta', 'Crédito recebido', 'Repassado', 'Empenhado (NE)', 'Saldo', 'Situação'], body: r.quadro.linhas.map(l => [`${l.chave} ${ROTULO_SITUACAO_TIPO(l.familia)}`, brl(l.entrou), brl(l.repassado), brl(l.empenhado), brl(l.saldo), ROTULO_SITUACAO[l.situacao]]), total: ['Total', brl(r.quadro.entrou), brl(r.quadro.repassado), brl(r.quadro.empenhado), '', ''], direita: [1, 2, 3, 4] },
+          { titulo: 'Crédito por conta', head: ['Conta', 'Crédito recebido', 'Repassado', 'Empenhado (NE)', 'Saldo de crédito', 'A verificar'], body: r.quadro.linhas.map(l => [`${l.chave} ${ROTULO_SITUACAO_TIPO(l.familia)}`, brl(l.entrou), brl(l.repassado), brl(l.empenhado), brl(l.saldo), l.aVerificar ? brl(l.aVerificar) : '-']), total: ['Total', brl(r.quadro.entrou), brl(r.quadro.repassado), brl(r.quadro.empenhado), brl(r.quadro.saldoCredito), brl(r.quadro.aVerificar)], direita: [1, 2, 3, 4, 5] },
           { titulo: 'Referências de controle (calculadas sobre as rubricas)', head: ['Item', 'Computado', 'Valor'], body: r.itens.map(i => [i.rotulo, marcados.has(i.id) ? 'Sim' : 'Não', brl(i.valor)]), total: ['Total das referências', '', brl(r.totalBolso)], direita: [2] },
           ...(r.funcionamento.length ? [{ titulo: 'Funcionamento por conta (PI com FC)', head: ['Conta', 'Entrou', 'Gasto', 'Sem recurso'], body: r.funcionamento.map(f => [f.chave, brl(f.entrou), brl(f.gasto), brl(f.semRecurso)]), direita: [1, 2, 3] }] : []),
         ],
-        rodape: 'Sem crédito registrado não é gasto da BNIC: é empenho cujo crédito chegou por outro meio (dotação inicial, NC) e ainda não foi importado. Cota, inadimplência, consumo e estouro são referências calculadas.',
+        rodape: '"A verificar" não é gasto da BNIC nem saldo negativo: é empenho cujo crédito chegou por outro meio (dotação inicial, NC) e ainda não foi importado. Cota, inadimplência, consumo e estouro são referências calculadas.',
       });
     } catch (e: any) { notify.error(e?.message || 'Não foi possível gerar o PDF.'); }
   };
@@ -111,24 +111,24 @@ export const Bolso: React.FC = () => {
         <Kpi rotulo="Crédito recebido" valor={brl(r.quadro.entrou)} detalhe="OM no 901.16 + ALTCRED das contas" cor="#16a34a" />
         <Kpi rotulo="Empenhado (NE)" valor={brl(r.quadro.empenhado)} detalhe="o que a BNIC empenhou no período" cor="#dc2626" />
         <Kpi rotulo="Saldo de crédito" valor={brl(r.quadro.saldoCredito)} detalhe="crédito registrado ainda não empenhado" cor="#0369a1" destaque />
-        <Kpi rotulo="Sem crédito registrado" valor={brl(r.quadro.semCredito)} detalhe="empenho acima do crédito importado: não é gasto da BNIC" cor="#b45309" alerta={r.quadro.semCredito > 0} />
+        <Kpi rotulo="A verificar" valor={brl(r.quadro.aVerificar)} detalhe="empenho acima do crédito registrado: não é gasto da BNIC" cor="#b45309" alerta={r.quadro.aVerificar > 0} />
       </div>
 
-      <Secao titulo="Crédito por conta" subtitulo="Empenho só existe contra crédito disponível. Se o empenhado passa do crédito registrado, o crédito chegou por outro meio (dotação inicial, NC) e falta registrá-lo: não é gasto do caixa da BNIC. No 901.16, o crédito é o que as OM de fato mandaram." id="fluxo-bolso">
+      <Secao titulo="Crédito por conta" subtitulo="Empenho só existe contra crédito disponível. Se o empenhado passa do crédito registrado, o crédito veio por outro meio (dotação inicial, NC) e fica “a verificar”: não é saldo negativo nem gasto do caixa da BNIC. No 901.16, o crédito é o que as OM de fato mandaram." id="fluxo-bolso">
         <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="text-xs text-slate-500 text-left"><th>Conta</th><th className="text-right">Crédito recebido</th><th className="text-right">Repassado</th><th className="text-right">Empenhado (NE)</th><th className="text-right">Saldo de crédito</th><th className="pl-3">Situação</th></tr></thead>
+          <thead><tr className="text-xs text-slate-500 text-left"><th>Conta</th><th className="text-right">Crédito recebido</th><th className="text-right">Repassado</th><th className="text-right">Empenhado (NE)</th><th className="text-right">Saldo de crédito</th><th className="text-right">A verificar</th><th className="pl-3">Situação</th></tr></thead>
           <tbody>
             {r.quadro.linhas.map(l => (
               <tr key={l.chave} className="border-t border-slate-100 align-top">
                 <td className="py-1.5"><span className="font-mono text-xs font-semibold">{l.chave}</span> <span className="text-xs text-slate-500">{l.familia === 'R90116' ? 'recursos das OM' : (ROTULO_FAMILIA[l.familia as keyof typeof ROTULO_FAMILIA] ?? l.familia)}</span>
                   {descr.get(l.chave) && <div className="text-[11px] text-slate-400 max-w-[18rem] truncate">{descr.get(l.chave)}</div>}</td>
                 <td className="text-right tabular-nums">{brl(l.entrou)}</td><td className="text-right tabular-nums">{brl(l.repassado)}</td><td className="text-right tabular-nums">{brl(l.empenhado)}</td>
-                <td className={`text-right tabular-nums font-semibold ${l.saldo < -0.005 ? 'text-amber-700' : ''}`}>{brl(l.saldo)}</td>
+                <td className="text-right tabular-nums font-semibold">{brl(l.saldo)}</td>
+                <td className={`text-right tabular-nums ${l.aVerificar ? 'font-semibold text-amber-700' : 'text-slate-400'}`}>{l.aVerificar ? brl(l.aVerificar) : '-'}</td>
                 <td className={`pl-3 text-xs ${l.situacao === 'SEM_CREDITO' || l.situacao === 'CREDITO_MENOR' ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>{ROTULO_SITUACAO[l.situacao]}</td>
               </tr>
             ))}
-            <tr className="border-t-2 border-slate-300 font-bold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{brl(r.quadro.entrou)}</td><td className="text-right tabular-nums">{brl(r.quadro.repassado)}</td><td data-testid="total-gastou" className="text-right tabular-nums">{brl(r.quadro.empenhado)}</td><td></td><td></td></tr>
-            <tr className="text-xs text-slate-600"><td className="py-1" colSpan={4}>Sem crédito registrado (soma dos saldos negativos)</td><td data-testid="total-sem-credito" className="text-right tabular-nums font-semibold">{brl(r.quadro.semCredito)}</td><td></td></tr>
+            <tr className="border-t-2 border-slate-300 font-bold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{brl(r.quadro.entrou)}</td><td className="text-right tabular-nums">{brl(r.quadro.repassado)}</td><td data-testid="total-gastou" className="text-right tabular-nums">{brl(r.quadro.empenhado)}</td><td className="text-right tabular-nums">{brl(r.quadro.saldoCredito)}</td><td data-testid="total-a-verificar" className="text-right tabular-nums text-amber-700">{brl(r.quadro.aVerificar)}</td><td></td></tr>
           </tbody>
         </table></div>
         <p className="text-xs text-slate-500 mt-2">Do 901.16, as OM mandaram {brl(r.cx.faturas)} em faturas pagas, {brl(r.cx.adiantamentos)} em adiantamentos e {brl(r.cx.outros)} em outros serviços.{r.cx.passagem > 0 ? ` ${brl(r.cx.passagem)} entraram e saíram na mesma quantia (de passagem) e ficam fora das somas.` : ''}</p>

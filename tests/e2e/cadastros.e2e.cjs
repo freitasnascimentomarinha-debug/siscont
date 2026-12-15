@@ -3160,8 +3160,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('heading', { name: 'Custos da BNIC', exact: true }).waitFor();
     for (let i = 0; i < 40 && !/500,00/.test(await page.getByTestId('total-bolso').innerText()); i++) await page.waitForTimeout(250);
     ok(/500,00/.test(await page.getByTestId('total-bolso').innerText()), 'total = funcionamento sem recurso (1.500 gastos − 1.000 recebidos)');
-    ok(/1\.500,00/.test(await page.getByTestId('total-gastou').innerText()) && /500,00/.test(await page.getByTestId('total-sem-credito').innerText()), 'crédito 1.000, empenhado 1.500: 500 sem crédito registrado (não é gasto)');
-    ok(await page.locator('#fluxo-bolso').getByText('Crédito registrado menor que o empenhado').isVisible(), 'a conta mostra a situação "crédito registrado menor que o empenhado"');
+    ok(/1\.500,00/.test(await page.getByTestId('total-gastou').innerText()) && /500,00/.test(await page.getByTestId('total-a-verificar').innerText()), 'crédito 1.000, empenhado 1.500: 500 a verificar (não é gasto nem saldo negativo)');
+    ok(await page.locator('#fluxo-bolso').getByText('A verificar: crédito registrado menor que o empenhado').isVisible(), 'a conta mostra a situação "crédito registrado menor que o empenhado"');
     ok(await page.locator('#fluxo-bolso').getByText('B.4D0.FC', { exact: true }).isVisible(), 'o quadro lista a conta B.4D0.FC');
     ok(await page.locator('#func-bolso').getByText('B.4D0.FC').isVisible(), 'lista a conta de funcionamento');
     await page.getByLabel('Computar Funcionamento sem recurso recebido').uncheck();
