@@ -38,8 +38,9 @@ export function etiquetaDaClasse(classe: string, rubricas: { numero: number; des
 }
 
 /** Saída que ainda pede classificação: sem rubrica nem categoria. "Outros" é uma categoria como as demais (o que não cabe nos serviços listados): não é ponto de atenção. */
-export const precisaAtencao = (item: Pick<CashFlowItem, 'type' | 'isCanceled'>, classe: string) =>
-  item.type === 'EXIT' && !item.isCanceled && !classe;
+/** ALTCRED de saída (repasse a outra UG) aparece no fluxo como saída, mas não é empenho: não tem rubrica nem categoria para classificar. */
+export const precisaAtencao = (item: Pick<CashFlowItem, 'type' | 'isCanceled'> & { deDocumento?: boolean }, classe: string) =>
+  item.type === 'EXIT' && !item.deDocumento && !item.isCanceled && !classe;
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const r2 = (n: number) => Math.round(n * 100) / 100;

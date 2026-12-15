@@ -3679,6 +3679,7 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     await page.getByRole('heading', { name: 'Fluxo de Caixa' }).waitFor();
     await page.getByText('G484.2026.AC.09001').first().waitFor({ timeout: 15000 });
     ok(await page.getByRole('button', { name: 'Editar G484.2026.AC.09001' }).count() === 0, 'a saída vinda de ALTCRED não tem Editar/Excluir no Fluxo (muda em Recebimentos)');
+    ok(await page.getByText('Repasse (ALTCRED)').first().isVisible() && await page.getByLabel('Rubrica ou categoria de G484.2026.AC.09001').count() === 0 && await page.getByText(/saída\(s\) precisam de classificação/).count() === 0, 'a saída vinda de ALTCRED é "Repasse (ALTCRED)": sem seletor de rubrica e fora do aviso de classificação');
   });
 
   await cenario('SIPLAD: ALTCRED marcada como saída (repasse a outra UG) é gravada como SAIDA, sem pagar fatura', [pdfSiplad('Processada', 'Z999.2026.AC.00020')], async (page, db, arquivos) => {
