@@ -54,9 +54,12 @@ describe('contas por tipo', () => {
 describe('crédito por conta', () => {
   const c = (chave: string, familia: string, entrou: number, empenhado: number, repassado = 0) => ({ chave, familia, entrou, empenhado, repassado });
   it('saldo de crédito por conta; sem crédito e crédito menor aparecem como crédito não registrado, nunca como gasto', () => {
-    const q = quadroContas({ entrou: 1000, repassado: 100, empenhado: 600 }, [c('B.4D0.FC', 'FUNCIONAMENTO', 100, 150), c('G.471.FC', 'FUNCIONAMENTO', 0, 40), c('B.441.01', 'RANCHO', 500, 500), c('Z', 'SOBRAS', 10, 4), c('X', 'R90116', 9, 9)]);
+    const q = quadroContas({ entrou: 1000, repassado: 100, empenhado: 600 }, [c('B.4D0.FC', 'FUNCIONAMENTO', 100, 150), c('G.471.FC', 'FUNCIONAMENTO', 0, 40), c('B.441.01', 'RANCHO', 500, 500), c('Z', 'SOBRAS', 10, 4), c('X', 'R90116', 9, 9), c('Y.167.OP', 'OUTROS', 43, 2043)]);
     expect(q.linhas.map(l => [l.chave, l.saldo, l.aVerificar, l.situacao])).toEqual([
       ['901.16', 300, 0, 'SOBRA'], ['B.441.01', 0, 0, 'FECHADA'], ['B.4D0.FC', 0, 50, 'CREDITO_MENOR'], ['G.471.FC', 0, 40, 'SEM_CREDITO'], ['Z', 6, 0, 'SOBRA']]);
     expect(q).toMatchObject({ entrou: 1610, repassado: 100, empenhado: 1294, saldoCredito: 306, aVerificar: 90 });
+    // contas "Outros PI" ficam à parte, fora dos totais
+    expect(q.aDecidir.linhas.map(l => [l.chave, l.aVerificar])).toEqual([['Y.167.OP', 2000]]);
+    expect(q.aDecidir).toMatchObject({ entrou: 43, empenhado: 2043, aVerificar: 2000 });
   });
 });

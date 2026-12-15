@@ -113,15 +113,18 @@ export function quadroContas(
     const situacao: SituacaoConta = entrou <= 0.005 && empenhado > 0.005 ? 'SEM_CREDITO' : bruto < -0.005 ? 'CREDITO_MENOR' : bruto > 0.005 ? 'SOBRA' : 'FECHADA';
     return { chave, familia, entrou: r2(entrou), repassado: r2(repassado), empenhado: r2(empenhado), saldo: Math.max(0, bruto), aVerificar: Math.max(0, -bruto), situacao };
   };
-  const outras = contas.filter(c => c.familia !== 'R90116' && (c.entrou > 0.005 || c.empenhado > 0.005 || c.repassado > 0.005))
+  const todas = contas.filter(c => c.familia !== 'R90116' && (c.entrou > 0.005 || c.empenhado > 0.005 || c.repassado > 0.005))
     .map(c => linha(c.chave, c.familia, c.entrou, c.repassado, c.empenhado)).sort((a, b) => b.empenhado - a.empenhado);
-  const linhas = [linha('901.16', 'R90116', c901.entrou, c901.repassado, c901.empenhado), ...outras];
-  const soma = (k: 'entrou' | 'repassado' | 'empenhado') => r2(linhas.reduce((t, l) => t + l[k], 0));
-  return {
-    linhas, entrou: soma('entrou'), repassado: soma('repassado'), empenhado: soma('empenhado'),
-    /** crédito registrado e ainda não empenhado */
-    saldoCredito: r2(linhas.reduce((t, l) => t + l.saldo, 0)),
-    /** empenho acima do crédito registrado (contas sem crédito + o que passou do registrado): a verificar */
-    aVerificar: r2(linhas.reduce((t, l) => t + l.aVerificar, 0)),
+  // "Outros PI": contas que o usuário ainda vai decidir (rancho, outro tipo ou fora do controle): ficam à parte, fora dos totais
+  const totais = (ls: LinhaConta[]) => {
+    const soma = (k: 'entrou' | 'repassado' | 'empenhado') => r2(ls.reduce((t, l) => t + l[k], 0));
+    return {
+      linhas: ls, entrou: soma('entrou'), repassado: soma('repassado'), empenhado: soma('empenhado'),
+      /** crédito registrado e ainda não empenhado */
+      saldoCredito: r2(ls.reduce((t, l) => t + l.saldo, 0)),
+      /** empenho acima do crédito registrado (contas sem crédito + o que passou do registrado): a verificar */
+      aVerificar: r2(ls.reduce((t, l) => t + l.aVerificar, 0)),
+    };
   };
+  return { ...totais([linha('901.16', 'R90116', c901.entrou, c901.repassado, c901.empenhado), ...todas.filter(l => l.familia !== 'OUTROS')]), aDecidir: totais(todas.filter(l => l.familia === 'OUTROS')) };
 }

@@ -270,3 +270,9 @@ Segunda leva (059): M.119.AC, P.3MG.NE, P.3X2.TO, E.4A2.DP, K.412.DP, S.456.03, 
 Terceira leva (060): a SECNSNQ é OM apoiada, então G.484.FC e G.484.MN saem do controle. Em aberto: E.4A2.DV ("Despesas variadas - SECNSNQ", com ALTCRED de entrada de R$ 581 mil e R$ 0,81 mi empenhados) e as obras/armários da SECNSNQ em U.499.DV.
 
 Quarta leva (061): E.4A2.DV e U.499.DV também saem do controle (despesas da SECNSNQ, OM apoiada). Ficam no controle: 901.16, Funcionamento (B.4D0.FC, G.424.FC, G.471.FC), Manutenção (G.424.MN), Rancho (B.441.01), Sobras (Z.4C3.SL) e as contas B.441.MR, B.440.AA, Y.167.OP/MT, B.417.01/03, B.403.01/05, B.422.02, Y.3Z1.01.
+
+### Custos: crédito por conta, "A verificar" e "Contas a decidir"
+
+- A aba **Custos** mostra, por conta, crédito recebido (ALTCRED processadas; no 901.16, o que as OM mandaram), repassado, empenhado (NE) e saldo de crédito. O saldo nunca fica negativo: empenho acima do crédito registrado vai para **"A verificar"** (dotação inicial, NC etc.; não é gasto da BNIC). Exemplo: Y.167.OP, R$ 2,0 mi, crédito anterior a dezembro (as ALTCRED internas debitam a ND 44.90.51).
+- As contas **"Outros PI"** ficam numa seção própria, **"Contas a decidir"**, fora dos totais do topo e do PDF principal, até o usuário classificá-las (Rancho, outro tipo ou fora do controle). Candidatas: B.441.MR e B.440.AA para Rancho; B.422.02 a confirmar.
+- Os PDFs de ALTCRED são dois: um de crédito (BNIC recebe) e um de débito (BNIC cede); as solicitações com as duas pontas na BNIC aparecem nos dois e são unidas pelo número.

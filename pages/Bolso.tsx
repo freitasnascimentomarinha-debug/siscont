@@ -13,6 +13,26 @@ import { notify } from '../utils/notify';
 
 const ROTULO_SITUACAO: Record<string, string> = { FECHADA: 'Fechada', SOBRA: 'Crédito a empenhar', CREDITO_MENOR: 'A verificar: crédito registrado menor que o empenhado', SEM_CREDITO: 'A verificar: sem crédito registrado' };
 const ROTULO_SITUACAO_TIPO = (familia: string) => (familia === 'R90116' ? '(recursos das OM)' : `(${ROTULO_FAMILIA[familia as keyof typeof ROTULO_FAMILIA] ?? familia})`);
+type Quadro = { linhas: { chave: string; familia: string; entrou: number; repassado: number; empenhado: number; saldo: number; aVerificar: number; situacao: string }[]; entrou: number; repassado: number; empenhado: number; saldoCredito: number; aVerificar: number };
+const TabelaContas: React.FC<{ q: Quadro; descr: Map<string, string>; testes?: boolean }> = ({ q, descr, testes }) => (
+  <div className="overflow-x-auto"><table className="w-full text-sm">
+    <thead><tr className="text-xs text-slate-500 text-left"><th>Conta</th><th className="text-right">Crédito recebido</th><th className="text-right">Repassado</th><th className="text-right">Empenhado (NE)</th><th className="text-right">Saldo de crédito</th><th className="text-right">A verificar</th><th className="pl-3">Situação</th></tr></thead>
+    <tbody>
+      {q.linhas.map(l => (
+        <tr key={l.chave} className="border-t border-slate-100 align-top">
+          <td className="py-1.5"><span className="font-mono text-xs font-semibold">{l.chave}</span> <span className="text-xs text-slate-500">{l.familia === 'R90116' ? 'recursos das OM' : (ROTULO_FAMILIA[l.familia as keyof typeof ROTULO_FAMILIA] ?? l.familia)}</span>
+            {descr.get(l.chave) && <div className="text-[11px] text-slate-400 max-w-[18rem] truncate">{descr.get(l.chave)}</div>}</td>
+          <td className="text-right tabular-nums">{brl(l.entrou)}</td><td className="text-right tabular-nums">{brl(l.repassado)}</td><td className="text-right tabular-nums">{brl(l.empenhado)}</td>
+          <td className="text-right tabular-nums font-semibold">{brl(l.saldo)}</td>
+          <td className={`text-right tabular-nums ${l.aVerificar ? 'font-semibold text-amber-700' : 'text-slate-400'}`}>{l.aVerificar ? brl(l.aVerificar) : '-'}</td>
+          <td className={`pl-3 text-xs ${l.situacao === 'SEM_CREDITO' || l.situacao === 'CREDITO_MENOR' ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>{ROTULO_SITUACAO[l.situacao]}</td>
+        </tr>
+      ))}
+      <tr className="border-t-2 border-slate-300 font-bold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{brl(q.entrou)}</td><td className="text-right tabular-nums">{brl(q.repassado)}</td><td data-testid={testes ? 'total-gastou' : undefined} className="text-right tabular-nums">{brl(q.empenhado)}</td><td className="text-right tabular-nums">{brl(q.saldoCredito)}</td><td data-testid={testes ? 'total-a-verificar' : undefined} className="text-right tabular-nums text-amber-700">{brl(q.aVerificar)}</td><td></td></tr>
+    </tbody>
+  </table></div>
+);
+
 /** "Custos": o fluxo (recebeu × gastou) por origem do recurso e o custo suportado pela base. */
 export const Bolso: React.FC = () => {
   const hoje = hojeISO();
@@ -70,6 +90,7 @@ export const Bolso: React.FC = () => {
         cartoes: [['Crédito recebido', brl(r.quadro.entrou)], ['Empenhado (NE)', brl(r.quadro.empenhado)], ['Saldo de crédito', brl(r.quadro.saldoCredito)], ['A verificar', brl(r.quadro.aVerificar)]],
         tabelas: [
           { titulo: 'Crédito por conta', head: ['Conta', 'Crédito recebido', 'Repassado', 'Empenhado (NE)', 'Saldo de crédito', 'A verificar'], body: r.quadro.linhas.map(l => [`${l.chave} ${ROTULO_SITUACAO_TIPO(l.familia)}`, brl(l.entrou), brl(l.repassado), brl(l.empenhado), brl(l.saldo), l.aVerificar ? brl(l.aVerificar) : '-']), total: ['Total', brl(r.quadro.entrou), brl(r.quadro.repassado), brl(r.quadro.empenhado), brl(r.quadro.saldoCredito), brl(r.quadro.aVerificar)], direita: [1, 2, 3, 4, 5] },
+          ...(r.quadro.aDecidir.linhas.length ? [{ titulo: 'Contas a decidir (fora dos totais)', head: ['Conta', 'Crédito recebido', 'Repassado', 'Empenhado (NE)', 'Saldo de crédito', 'A verificar'], body: r.quadro.aDecidir.linhas.map(l => [`${l.chave} ${ROTULO_SITUACAO_TIPO(l.familia)}`, brl(l.entrou), brl(l.repassado), brl(l.empenhado), brl(l.saldo), l.aVerificar ? brl(l.aVerificar) : '-']), total: ['Total', brl(r.quadro.aDecidir.entrou), brl(r.quadro.aDecidir.repassado), brl(r.quadro.aDecidir.empenhado), brl(r.quadro.aDecidir.saldoCredito), brl(r.quadro.aDecidir.aVerificar)], direita: [1, 2, 3, 4, 5] }] : []),
           { titulo: 'Referências de controle (calculadas sobre as rubricas)', head: ['Item', 'Computado', 'Valor'], body: r.itens.map(i => [i.rotulo, marcados.has(i.id) ? 'Sim' : 'Não', brl(i.valor)]), total: ['Total das referências', '', brl(r.totalBolso)], direita: [2] },
           ...(r.funcionamento.length ? [{ titulo: 'Funcionamento por conta (PI com FC)', head: ['Conta', 'Entrou', 'Gasto', 'Sem recurso'], body: r.funcionamento.map(f => [f.chave, brl(f.entrou), brl(f.gasto), brl(f.semRecurso)]), direita: [1, 2, 3] }] : []),
         ],
@@ -115,24 +136,15 @@ export const Bolso: React.FC = () => {
       </div>
 
       <Secao titulo="Crédito por conta" subtitulo="Empenho só existe contra crédito disponível. Se o empenhado passa do crédito registrado, o crédito veio por outro meio (dotação inicial, NC) e fica “a verificar”: não é saldo negativo nem gasto do caixa da BNIC. No 901.16, o crédito é o que as OM de fato mandaram." id="fluxo-bolso">
-        <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="text-xs text-slate-500 text-left"><th>Conta</th><th className="text-right">Crédito recebido</th><th className="text-right">Repassado</th><th className="text-right">Empenhado (NE)</th><th className="text-right">Saldo de crédito</th><th className="text-right">A verificar</th><th className="pl-3">Situação</th></tr></thead>
-          <tbody>
-            {r.quadro.linhas.map(l => (
-              <tr key={l.chave} className="border-t border-slate-100 align-top">
-                <td className="py-1.5"><span className="font-mono text-xs font-semibold">{l.chave}</span> <span className="text-xs text-slate-500">{l.familia === 'R90116' ? 'recursos das OM' : (ROTULO_FAMILIA[l.familia as keyof typeof ROTULO_FAMILIA] ?? l.familia)}</span>
-                  {descr.get(l.chave) && <div className="text-[11px] text-slate-400 max-w-[18rem] truncate">{descr.get(l.chave)}</div>}</td>
-                <td className="text-right tabular-nums">{brl(l.entrou)}</td><td className="text-right tabular-nums">{brl(l.repassado)}</td><td className="text-right tabular-nums">{brl(l.empenhado)}</td>
-                <td className="text-right tabular-nums font-semibold">{brl(l.saldo)}</td>
-                <td className={`text-right tabular-nums ${l.aVerificar ? 'font-semibold text-amber-700' : 'text-slate-400'}`}>{l.aVerificar ? brl(l.aVerificar) : '-'}</td>
-                <td className={`pl-3 text-xs ${l.situacao === 'SEM_CREDITO' || l.situacao === 'CREDITO_MENOR' ? 'text-amber-700 font-medium' : 'text-slate-500'}`}>{ROTULO_SITUACAO[l.situacao]}</td>
-              </tr>
-            ))}
-            <tr className="border-t-2 border-slate-300 font-bold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{brl(r.quadro.entrou)}</td><td className="text-right tabular-nums">{brl(r.quadro.repassado)}</td><td data-testid="total-gastou" className="text-right tabular-nums">{brl(r.quadro.empenhado)}</td><td className="text-right tabular-nums">{brl(r.quadro.saldoCredito)}</td><td data-testid="total-a-verificar" className="text-right tabular-nums text-amber-700">{brl(r.quadro.aVerificar)}</td><td></td></tr>
-          </tbody>
-        </table></div>
+        <TabelaContas q={r.quadro} descr={descr} testes />
         <p className="text-xs text-slate-500 mt-2">Do 901.16, as OM mandaram {brl(r.cx.faturas)} em faturas pagas, {brl(r.cx.adiantamentos)} em adiantamentos e {brl(r.cx.outros)} em outros serviços.{r.cx.passagem > 0 ? ` ${brl(r.cx.passagem)} entraram e saíram na mesma quantia (de passagem) e ficam fora das somas.` : ''}</p>
       </Secao>
+
+      {r.quadro.aDecidir.linhas.length > 0 && (
+        <Secao titulo={`Contas a decidir (${r.quadro.aDecidir.linhas.length})`} subtitulo="Contas “Outros PI” que ainda faltam classificar (Rancho, outro tipo ou fora do controle). Ficam fora dos totais acima e do PDF principal." id="a-decidir">
+          <TabelaContas q={r.quadro.aDecidir} descr={descr} />
+        </Secao>
+      )}
 
       <Secao titulo="Referências de controle" subtitulo="Valores calculados sobre as rubricas (não são gasto real nem o que as OM mandaram). Alguns itens se sobrepõem: selecione só o que quer somar." id="itens-bolso">
         <table className="w-full text-sm"><tbody>

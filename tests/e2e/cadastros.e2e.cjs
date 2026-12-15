@@ -3118,6 +3118,20 @@ const ok = (c, m) => { if (!c) throw new Error('FALHOU: ' + m); console.log('  �
     ok(await page.getByRole('button', { name: /Gravar 0 movimento/ }).isDisabled(), 'repetir o arquivo não oferece gravar de novo');
   });
 
+  await cenario('Custos: contas "Outros PI" ficam em "Contas a decidir", fora dos totais', [], async (page, db) => {
+    db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true }, { chave: 'Y.167.OP', familia: 'OUTROS', descricao: 'PROTAMANDARE', ativo: true });
+    const mov = (n, nat, chave, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: chave, pi: 'X', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
+    db.movimentos_fonte.push(mov('B4D0.2026.AC.1', 'ENTRADA', 'B.4D0.FC', 1000), mov('740015000012026NE000001', 'EMPENHO', 'B.4D0.FC', 1000), mov('Y167.2026.AC.1', 'ENTRADA', 'Y.167.OP', 43), mov('740015000012026NE000002', 'EMPENHO', 'Y.167.OP', 2043));
+    await page.getByRole('button', { name: 'Gastos da BNIC' }).first().click();
+    await page.getByRole('tab', { name: 'Custos', exact: true }).click();
+    await page.getByRole('heading', { name: 'Custos da BNIC', exact: true }).waitFor();
+    await page.getByText('Contas a decidir (1)').waitFor();
+    ok(await page.locator('#a-decidir').getByText('Y.167.OP', { exact: true }).isVisible(), 'Y.167.OP aparece em "Contas a decidir"');
+    ok(!(await page.locator('#fluxo-bolso').innerText()).includes('Y.167.OP'), 'e não aparece no quadro principal');
+    ok(/1\.000,00/.test(await page.getByTestId('total-gastou').innerText()) && !/3\.043,00/.test(await page.getByTestId('total-gastou').innerText()), 'o empenhado do topo não soma a conta a decidir (1.000, não 3.043)');
+    ok(/R\$\s*0,00/.test(await page.getByTestId('total-a-verificar').innerText()), 'os 2.000 a verificar de Y.167.OP não entram no total do quadro principal');
+  });
+
   await cenario('Outras fontes de recurso: conta fora do controle (não é da BNIC) some das somas e pode voltar', [], async (page, db) => {
     db.fontes_recurso.push({ chave: 'B.4D0.FC', familia: 'FUNCIONAMENTO', descricao: 'ODS DGMM', ativo: true }, { chave: 'P.3DR.RI', familia: 'OUTROS', descricao: 'PERIODO DE DOCAGEM DE ROTINA', ativo: false });
     const mov = (n, nat, chave, v) => ({ id: uid(), numero: n, natureza: nat, fonte_chave: chave, pi: 'X', valor: v, data: '2026-03-10', ug_contraparte: null, situacao_siplad: null, tipo_alteracao: null, observacao: null, favorecido: null });
