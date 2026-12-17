@@ -42,4 +42,22 @@ describe('cobrança: setor e comando pelo cadastro da OM', () => {
       ['texto', 'texto livre', 'x'],
     ]);
   });
+
+  it('OM que mudou de comando/setor: consumo anterior à vigência fica com o comando de antes', async () => {
+    const { rotularPeloCadastro } = await import('../services/relatoriosService');
+    const f = (id: string, mes: number) => ({ id, numero: id, setor: 'x', comando: 'x', cliente: 'x', omId: 'np', tipo: 'EL', ano: 2026, mes, vencimento: '2026-11-18', saldo: 1 });
+    const cad = {
+      oms: [{ id: 'np', nome: 'Navio-Patrulha', comandoId: 'novo', setorId: 'sn' }],
+      comandos: [{ id: 'novo', codigo: '84110', nome: 'GPNORT' }, { id: 'velho', codigo: '40030', nome: 'Diretoria Industrial', setorId: 'sv' }] as any,
+      setores: [{ id: 'sn', sigla: 'COMOPNAV' }, { id: 'sv', sigla: 'DGMM' }],
+      historico: [
+        { omId: 'np', campo: 'comando_id', valorAnterior: 'velho', vigenteDesde: '2026-10-30' },
+        { omId: 'np', campo: 'setor_id', valorAnterior: 'sv', vigenteDesde: '2026-10-30' },
+      ],
+    };
+    const r2 = rotularPeloCadastro([f('jul', 7), f('out', 10), f('nov', 11)], cad);
+    expect(r2.map(x => [x.comando, x.setor])).toEqual([
+      ['40030 - Diretoria Industrial', 'DGMM'], ['40030 - Diretoria Industrial', 'DGMM'], ['84110 - GPNORT', 'COMOPNAV'],
+    ]);
+  });
 });

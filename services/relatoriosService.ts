@@ -30,27 +30,36 @@ export function faturasAbertas(invoices: Invoice[]): FaturaAberta[] {
 }
 
 export async function carregarBase() {
-  const [invoices, docs, baixas, devolucoes, comandos, parametros, oms, setores] = await Promise.all([
+  const [invoices, docs, baixas, devolucoes, comandos, parametros, oms, setores, historico] = await Promise.all([
     db.getInvoices(), db.getDocuments(), db.getAllocations(), db.getDevolucoes().catch(() => [] as DevolucaoAdiantamento[]), cadastroService.listComandos().catch(() => [] as Comando[]), cadastroService.listParametros().catch(() => []),
-    cadastroService.listOMs().catch(() => []), cadastroService.listSetores().catch(() => []),
+    cadastroService.listOMs().catch(() => []), cadastroService.listSetores().catch(() => []), cadastroService.listarHistoricoOM().catch(() => []),
   ]);
   const par = Object.fromEntries(parametros.map(p => [p.chave, p.valor]));
-  return { invoices, docs, baixas, devolucoes, comandos, par, oms, setores };
+  return { invoices, docs, baixas, devolucoes, comandos, par, oms, setores, historico };
 }
 
 /**
  * Setor e comando das faturas pelo CADASTRO da OM (e não pelo texto gravado na fatura): duas grafias do mesmo
  * comando viram uma linha só no quadro e na mensagem de cobrança. Fatura sem OM ligada mantém o texto.
  */
-export function rotularPeloCadastro(fs: FaturaAberta[], cad: { oms: { id: string; nome: string; comandoId?: string | null; setorId?: string | null }[]; comandos: Comando[]; setores: { id: string; sigla: string }[] }): FaturaAberta[] {
+export function rotularPeloCadastro(fs: FaturaAberta[], cad: { oms: { id: string; nome: string; comandoId?: string | null; setorId?: string | null }[]; comandos: Comando[]; setores: { id: string; sigla: string }[]; historico?: { omId: string; campo: string; valorAnterior: string | null; vigenteDesde: string }[] }): FaturaAberta[] {
   const om = new Map(cad.oms.map(o => [o.id, o]));
   const cmd = new Map(cad.comandos.map(c => [c.id, c]));
   const set = new Map(cad.setores.map(x => [x.id, x]));
+  // Mudança de comando/setor da OM com data de vigência: fatura cujo mês de competência começou ANTES da vigência
+  // (consumo anterior à mudança) fica com o comando/setor de antes, o da primeira mudança posterior à competência.
+  const mudancas = new Map<string, { omId: string; campo: string; valorAnterior: string | null; vigenteDesde: string }[]>();
+  (cad.historico || []).filter(h => h.campo === 'comando_id' || h.campo === 'setor_id').forEach(h => mudancas.set(h.omId, [...(mudancas.get(h.omId) || []), h]));
+  const antes = (omId: string, campo: string, ano: number, mes: number) => {
+    const ini = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    return (mudancas.get(omId) || []).filter(h => h.campo === campo && h.vigenteDesde > ini).sort((a, b) => a.vigenteDesde.localeCompare(b.vigenteDesde))[0];
+  };
   return fs.map(f => {
     const o = f.omId ? om.get(f.omId) : undefined;
     if (!o) return f;
-    const c = o.comandoId ? cmd.get(o.comandoId) : undefined;
-    const setor = (o.setorId && set.get(o.setorId)?.sigla) || (c?.setorId && set.get(c.setorId)?.sigla) || f.setor;
+    const hc = antes(o.id, 'comando_id', f.ano, f.mes), hs = antes(o.id, 'setor_id', f.ano, f.mes);
+    const c = (hc ? (hc.valorAnterior ? cmd.get(hc.valorAnterior) : undefined) : undefined) ?? (o.comandoId ? cmd.get(o.comandoId) : undefined);
+    const setor = (hs?.valorAnterior && set.get(hs.valorAnterior)?.sigla) || (o.setorId && !hs && set.get(o.setorId)?.sigla) || (c?.setorId && set.get(c.setorId)?.sigla) || f.setor;
     return { ...f, setor, comando: c ? `${c.codigo ? `${c.codigo} - ` : ''}${c.nome}` : f.comando, cliente: o.nome };
   });
 }
