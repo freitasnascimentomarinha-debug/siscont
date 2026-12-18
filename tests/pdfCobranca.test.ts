@@ -3,7 +3,7 @@ import { montarMapa } from '../utils/mapaAnalitico';
 import { pdfCobrancaEnxuto } from '../utils/pdfArvore';
 
 describe('PDF enxuto da cobrança', () => {
-  it('uma coluna de valor; o crédito NÃO é abatido (só observação) enquanto não for atribuído às faturas', () => {
+  it('uma coluna de valor; o crédito da OM NÃO é abatido e NÃO aparece no PDF (sem observação de saldo)', () => {
     const mapa = montarMapa(
       [{ id: 'f1', omId: 'o1', client: 'DIM', sector: 'DGMM', command: '40030 - DIM', numero: '40030-AE-01-2026-001-0', tipo: 'AE', vencimento: '2026-03-01', saldo: 1000 }],
       [{ id: 'c1', client: 'DIM', sector: 'DGMM', command: '40030 - DIM', numero: 'G1.2026.AC.00001', valor: 300 }, { id: 'c2', client: 'DIM', sector: 'DGMM', command: '40030 - DIM', numero: 'G1.2026.AC.00002', valor: 100 }],
@@ -13,7 +13,8 @@ describe('PDF enxuto da cobrança', () => {
     expect(txt).toContain('R$ 1.000,00');
     expect(txt).not.toContain('R$ 600,00');
     expect(txt).not.toContain('- R$');
-    expect(txt).toContain('R$ 400,00 de cr');
+    expect(txt).not.toContain('R$ 400,00');
+    expect(txt).not.toContain('Obs.:');
     expect(txt).not.toContain('A vencer');
   });
 });

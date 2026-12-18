@@ -97,8 +97,6 @@ export function pdfCobrancaEnxuto(mapa: MapaAnalitico, o: OpcoesPdfArvore): jsPD
         push('om', [x.nome, '', '', '']);
         (x.faturas || []).forEach(f => push('fatura', [`${f.numero} · ${f.tipo}${f.contestada ? ' · em contestação' : ''}`, dataBR(f.vencimento), f.atraso ? `${f.atraso} dias` : '—', brl(f.saldo)]));
         push('apagar', ['VALOR A PAGAR PELA OM', '', '', brl(x.divida)]);
-        // crédito: só informativo (não abate enquanto não for atribuído às faturas)
-        if (x.credito > 0.005) push('credito', [{ colSpan: 4, content: `Obs.: a OM tem ${brl(x.credito)} de crédito (${(x.creditos || []).map(cr => cr.numero).join(', ')}) ainda não atribuído às faturas; não foi abatido. Para usá-lo, indique as faturas a pagar.` }]);
       });
     });
   });
